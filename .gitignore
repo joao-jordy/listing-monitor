@@ -1,3 +1,7 @@
 target/
 .idea/
 *.iml
+.terraform/
+*.tfstate*
+*.tfvars.local
+.terraform.lock.hcl.bak

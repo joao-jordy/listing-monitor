@@ -1,0 +1,27 @@
+# Infrastructure as code (Terraform, GCP)
+
+Mirrors the local compose stack on Google Cloud, Toronto region.
+
+| Local (compose) | GCP (this module) |
+| --- | --- |
+| app container | Cloud Run v2 service, 1 instance, CPU always on |
+| Postgres | Cloud SQL Postgres 17, private IP only, PITR backups |
+| floci Pub/Sub | Pub/Sub topic, subscription, dead-letter topic |
+| floci Firestore | Firestore (native mode) |
+| Prometheus and Grafana | Cloud Monitoring alert policies (latency, dead letters) |
+| demo credentials | Secret Manager, runtime service account with least privilege |
+| none | Artifact Registry, workload identity federation for GitHub Actions |
+
+```bash
+cd infra/terraform
+terraform init
+terraform plan  -var-file=environments/staging.tfvars
+terraform apply -var-file=environments/staging.tfvars
+```
+
+After the first apply, set the GitHub repository variables `GCP_PROJECT`, `GCP_WIF_PROVIDER` and `GCP_DEPLOY_SA` from the outputs. CD then deploys images with `gcloud run deploy`; Terraform owns the service shape, CD owns the image (changing `image` by hand in Terraform pins it).
+
+Notes
+- One Cloud Run instance on purpose: the Lucene index is in memory. See docs/adr/0005 for the scale-out path.
+- LLM keys: set `enable_llm_parser = true`, then add secret versions by hand (`gcloud secrets versions add`). Values never enter Terraform state.
+- Before first use create a GCS bucket for remote state and enable the `backend "gcs"` block in `versions.tf`.
