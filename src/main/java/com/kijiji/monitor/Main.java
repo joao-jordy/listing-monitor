@@ -68,8 +68,8 @@ public final class Main {
                     env.getOrDefault("ANTHROPIC_BASE_URL", "https://api.anthropic.com"), env.get("ANTHROPIC_API_KEY"),
                     modelOr(env.get("CLAUDE_MODEL"), "claude-haiku-5-5"), budget, queryParser, telemetry);
         }
-        System.out.println("query parser=" + queryParser.getClass().getSimpleName());
-        var savedService = new SavedQueryService(queries, queryParser, graph, telemetry);
+        System.out.println("query parser: search=RuleQueryParser, saved-search enrichment=" + (queryParser == rules ? "none" : queryParser.getClass().getSimpleName()));
+        var savedService = new SavedQueryService(queries, rules, queryParser == rules ? null : queryParser, vthreads, graph, telemetry);
         var searchService = new SearchService(index, graph, telemetry);
         var evalService = new EvalService(searchService, savedService, index, SampleData.golden());
 
@@ -79,6 +79,8 @@ public final class Main {
         var match = new MatchService(index, queries, alerts, notifier, stream, catalog, graph, telemetry, vthreads);
         holder[0] = new WebServer(searchService, savedService, match, evalService, alerts, index, telemetry, sample);
         holder[0].start(port);
+        // Warm the JIT and caches off the request path: the first eval after a cold start is the slowest call in the system.
+        Thread.ofVirtual().name("warmup").start(evalService::run);
 
         if (feedSeconds > 0) Thread.ofVirtual().name("feed").start(() -> {
             while (true) {

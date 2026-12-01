@@ -6,3 +6,4 @@ target/
 *.tfvars.local
 .terraform.lock.hcl.bak
 .scan/
+.env

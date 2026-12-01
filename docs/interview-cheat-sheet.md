@@ -39,8 +39,12 @@ Hexagonal (ports and adapters), Java 25 virtual threads. CQRS: Postgres write si
 - **Why DDD?** Core is matching and relevance; the catalog is upstream. Invariants (one alert per search and listing, negation never matches) become the first TDD tests.
 - **Is the pipeline proven?** Same commands pass locally (`make verify`); workflows written, not yet run on GitHub.
 
+## Also say
+- 16 pytest acceptance tests cover the RAV4 use case end to end; CI runs them. They found a cold-start slowness (first eval after restart over 15 s), now warmed at startup.
+- 4 Grafana dashboards (overview with SLO, CQRS pipeline, search and ranking, runtime).
+
 ## Be upfront about
-Synthetic data. Term-graph semantics, not embeddings. Claude and Gemini parsers are built (shared validation, daily budget, failover chain Claude then Gemini then rules), tested against fake APIs only. Enable with ANTHROPIC_API_KEY or GEMINI_API_KEY (PARSER=rules|claude|gemini|auto); default is the rule parser. Gemini model id gemini-3.8-flash came from docs search, verify it. No OpenTelemetry traces yet. Real notification channels not built. Shared `.claude/settings.json` not created.
+Synthetic data. Term-graph semantics, not embeddings. Claude and Gemini parsers are built (shared validation, daily budget, failover chain Claude then Gemini then rules), tested against fake APIs; Gemini also run live (agreed with the rules on the RAV4 query, but each call takes 4 to 35 s, so the LLM runs once per saved search in the background, never on the search path). Claude not run live yet. Enable with ANTHROPIC_API_KEY or GEMINI_API_KEY (PARSER=rules|claude|gemini|auto); default is the rule parser. Gemini model id gemini-3.8-flash verified live. No OpenTelemetry traces yet. Real notification channels not built. Shared `.claude/settings.json` not created.
 
 ## Questions to ask them (top 4)
 1. How do new listings reach us: stream or polling? 2. What volume? 3. Which outcome matters most: engagement, seller liquidity, loyalty? 4. What production data can the agent use?

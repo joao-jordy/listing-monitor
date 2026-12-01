@@ -26,7 +26,7 @@ public final class GeminiQueryParser extends LlmQueryParser {
 
     @Override protected JsonNode callModel(String raw) throws Exception {
         var req = HttpRequest.newBuilder(URI.create(baseUrl + "/v1beta/models/" + model + ":generateContent"))
-                .timeout(Duration.ofSeconds(4))
+                .timeout(Duration.ofSeconds(60))
                 .header("x-goog-api-key", apiKey).header("content-type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body(raw)))).build();
         var res = http.send(req, HttpResponse.BodyHandlers.ofString());
@@ -54,7 +54,9 @@ public final class GeminiQueryParser extends LlmQueryParser {
         var content = root.putArray("contents").addObject().put("role", "user");
         content.putArray("parts").addObject().put("text", raw);
         var gen = root.putObject("generationConfig");
-        gen.put("responseMimeType", "application/json").put("maxOutputTokens", 300);
+        gen.put("responseMimeType", "application/json").put("maxOutputTokens", 1024);
+        // Thinking tokens made live calls take 4 to 35 s and could truncate the JSON; parsing needs no reasoning.
+        gen.putObject("thinkingConfig").put("thinkingBudget", 0);
         gen.set("responseSchema", schema);
         return root;
     }

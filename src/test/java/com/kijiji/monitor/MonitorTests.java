@@ -84,4 +84,35 @@ class MonitorTests {
             }
         }
     }
+
+    /** The LLM never blocks saving: the saved search works at once (rules) and is upgraded in the background. */
+    @Test void savedSearchIsEnrichedInTheBackgroundAndNeverResurrected() throws Exception {
+        var repo = new SavedQueriesMem();
+        var rules = new RuleQueryParser();
+        var slowLlm = new com.kijiji.monitor.port.Ports.QueryParser() {
+            volatile boolean release;
+            public Criteria parse(String raw) {
+                while (!release) Thread.onSpinWait();
+                var c = rules.parse(raw);
+                return new Criteria(raw, c.category(), null, 9999, null, null, null, null, null, null, java.util.List.of("llm"));
+            }
+        };
+        try (var exec = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var svc = new SavedQueryService(repo, rules, slowLlm, exec, new TermGraph(), new MicrometerTelemetry());
+            var q = svc.save("u1", null, "used Toyota RAV4 under $15,000", "V3");
+            assertEquals(15000, svc.list("u1").get(0).criteria().maxPrice(), "usable immediately from rules");
+            slowLlm.release = true;
+            for (int i = 0; i < 100 && svc.list("u1").get(0).criteria().maxPrice() != 9999; i++) Thread.sleep(50);
+            assertEquals(java.util.List.of("llm"), svc.list("u1").get(0).criteria().keywords(), "upgraded by the LLM");
+
+            var q2 = new SavedQueryService(repo, rules, new com.kijiji.monitor.port.Ports.QueryParser() {
+                public Criteria parse(String raw) { try { Thread.sleep(300); } catch (InterruptedException e) { } return rules.parse(raw + " extra"); }
+            }, exec, new TermGraph(), new MicrometerTelemetry());
+            var saved = q2.save("u2", null, "gaming laptop", "V3");
+            assertTrue(q2.delete("u2", saved.id()));
+            Thread.sleep(800);
+            assertTrue(q2.list("u2").isEmpty(), "deleted search must not come back");
+            assertNotNull(q);
+        }
+    }
 }

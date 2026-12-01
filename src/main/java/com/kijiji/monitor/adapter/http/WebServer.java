@@ -47,6 +47,7 @@ public final class WebServer {
                      ListingIndex index, MicrometerTelemetry telemetry, com.kijiji.monitor.adapter.sim.SampleData sample) {
         this.search = search; this.saved = saved; this.match = match; this.eval = eval; this.alerts = alerts;
         this.index = index; this.telemetry = telemetry; this.sample = sample;
+        telemetry.gauge("sse.streams.open", () -> streams.values().stream().mapToInt(List::size).sum());
     }
 
     /** Notifier port implementation: pushes to open SSE streams of that user and logs the simulated push/email. */
@@ -68,7 +69,16 @@ public final class WebServer {
 
     private interface Handler { void handle(HttpExchange ex) throws Exception; }
 
+    /** Low-cardinality route label for metrics: ids and static files collapse into one bucket each. */
+    static String routeOf(String method, String path) {
+        if (path.startsWith("/api/saved/")) return "/api/saved/{id}";
+        if (path.startsWith("/api/") || path.equals("/metrics") || path.equals("/health")) return path;
+        return "/static";
+    }
+
     private void safe(HttpExchange ex, Handler h) {
+        long t0 = System.nanoTime();
+        String route = routeOf(ex.getRequestMethod(), ex.getRequestURI().getPath());
         try { h.handle(ex); }
         catch (IllegalArgumentException e) { send(ex, 400, Map.of("error", String.valueOf(e.getMessage()))); }
         catch (Exception e) {
@@ -76,7 +86,15 @@ public final class WebServer {
             System.err.println("error " + id + " " + ex.getRequestMethod() + " " + ex.getRequestURI().getPath() + ": " + e);
             send(ex, 500, Map.of("error", "internal error", "correlationId", id));
         }
-        finally { ex.close(); }
+        finally {
+            // SSE streams are long-lived: tracked by the sse.streams.open gauge, not as request latency.
+            if (!route.equals("/api/stream")) {
+                int code = ex.getResponseCode();
+                telemetry.time("http.server.requests", System.nanoTime() - t0, "route", route, "method", ex.getRequestMethod(),
+                        "status", code <= 0 ? "none" : (code / 100) + "xx");
+            }
+            ex.close();
+        }
     }
 
     private void route(HttpExchange ex) throws Exception {

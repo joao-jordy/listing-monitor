@@ -22,7 +22,7 @@ public final class ClaudeQueryParser extends LlmQueryParser {
 
     @Override protected JsonNode callModel(String raw) throws Exception {
         var req = HttpRequest.newBuilder(URI.create(baseUrl + "/v1/messages"))
-                .timeout(Duration.ofSeconds(4))
+                .timeout(Duration.ofSeconds(60))
                 .header("x-api-key", apiKey).header("anthropic-version", "2023-06-01")
                 .header("content-type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body(model, raw)))).build();

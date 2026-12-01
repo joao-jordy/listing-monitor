@@ -24,7 +24,10 @@ Phase 3, platform
 - [ ] T21 TDD backlog per context from docs/ddd.md section 5; then package-by-context split
 - [x] T15a ClaudeQueryParser adapter (ANTHROPIC_API_KEY, forced tool schema, validation, fallback, daily budget); tested against a fake API, not yet against the live API
 - [x] T15c GeminiQueryParser adapter (structured output); shared LlmQueryParser base; PARSER=rules|claude|gemini|auto; fake-API tests, not yet live
-- [ ] T15d Compare parsers on the golden queries (accuracy, latency, cost)
+- [x] T15e LLM parse moved off the search path: rules on search, LLM enrichment once per saved search in the background (live Gemini: 4 to 35 s per call)
+- [x] T23 pytest UAT suite for the RAV4 use case (uat/), runs in CI
+- [x] T24 Grafana dashboards: overview, pipeline, search and ranking, runtime (ops/grafana/gen_dashboards.py)
+- [ ] T15d Compare parsers on the golden queries (accuracy, latency, cost); needs Claude key in .env
 - [ ] T15b LLM judge for borderline scores
 - [x] T22 Static analysis: SpotBugs+FindSecBugs (CI), Gitleaks (CI + pre-commit), CodeQL (gated until GHAS or public)
 - [ ] T16 OpenTelemetry traces across ingest, match, notify

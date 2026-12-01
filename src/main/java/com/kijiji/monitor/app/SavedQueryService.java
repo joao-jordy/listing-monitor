@@ -8,17 +8,27 @@ import com.kijiji.monitor.port.Ports.*;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
 
 public final class SavedQueryService {
     static final int MAX_PER_USER = 50;
     private final SavedQueries repo;
-    private final QueryParser parser;
+    private final QueryParser parser;      // fast and deterministic (rules): used on the interactive search path
+    private final QueryParser smartParser; // LLM chain, slow and variable (seconds): used once per saved search, in the background
+    private final ExecutorService background;
     private final TermGraph graph;
     private final Telemetry telemetry;
     private final TtlCache<String, Criteria> parseCache = new TtlCache<>(600_000, 5_000);
+    private final TtlCache<String, Criteria> smartCache = new TtlCache<>(3_600_000, 5_000);
 
     public SavedQueryService(SavedQueries repo, QueryParser parser, TermGraph graph, Telemetry telemetry) {
-        this.repo = repo; this.parser = parser; this.graph = graph; this.telemetry = telemetry;
+        this(repo, parser, null, null, graph, telemetry);
+    }
+
+    public SavedQueryService(SavedQueries repo, QueryParser parser, QueryParser smartParser, ExecutorService background,
+                             TermGraph graph, Telemetry telemetry) {
+        this.repo = repo; this.parser = parser; this.smartParser = smartParser; this.background = background;
+        this.graph = graph; this.telemetry = telemetry;
         telemetry.gauge("savedqueries.active", () -> repo.active().size());
         telemetry.gauge("cache.parse.hits", parseCache.hits::get);
         telemetry.gauge("cache.parse.misses", parseCache.misses::get);
@@ -45,7 +55,22 @@ public final class SavedQueryService {
                 raw, c, rankerId, Instant.now(), true);
         repo.save(q);
         telemetry.count("savedqueries.created");
+        if (smartParser != null && background != null) background.submit(() -> enrich(q));
         return q;
+    }
+
+    /** Upgrade a saved search with the LLM's reading of it. The user already has a working search from the rules. */
+    private void enrich(SavedQuery q) {
+        try {
+            Criteria smart = smartCache.get(q.raw().trim().toLowerCase(), k -> smartParser.parse(q.raw()));
+            if (smart.equals(q.criteria())) { telemetry.count("savedqueries.enriched", "result", "same"); return; }
+            // The user may have deleted the search while the model was thinking: never resurrect it.
+            if (repo.byUser(q.userId()).stream().noneMatch(x -> x.id().equals(q.id()))) return;
+            repo.save(new SavedQuery(q.id(), q.userId(), q.name(), q.raw(), smart, q.rankerId(), q.createdAt(), q.active()));
+            telemetry.count("savedqueries.enriched", "result", "upgraded");
+        } catch (Exception e) {
+            telemetry.count("savedqueries.enriched", "result", "error");
+        }
     }
 
     public List<SavedQuery> list(String userId) { return repo.byUser(userId); }

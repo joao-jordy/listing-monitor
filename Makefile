@@ -9,3 +9,6 @@ integration: ## container-level integration tests
 verify: test up integration
 down:
 	docker compose down -v
+
+uat:         ## pytest user acceptance tests against the running stack (RAV4 use case)
+	cd uat && python3 -m venv .venv && . .venv/bin/activate && pip install -q -r requirements.txt && pytest
