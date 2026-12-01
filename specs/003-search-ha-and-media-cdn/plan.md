@@ -21,3 +21,14 @@ Listing event: { ..., media: [{url, type, hash}] } ─▶ catalog / index (metad
 ## Test strategy
 Chaos test (kill a replica under load, check search errors and notification counts), cache hit-ratio panel,
 readiness gate test, signed-URL upload round trip.
+
+## Future enhancement: Lucene Monitor (reverse search)
+Today each listing runs one id-filtered Lucene search per surviving saved query, after reading all active queries from
+Firestore. Lucene Monitor (`lucene-monitor`, same version as `lucene-core`) would register queries once and match each
+listing as a one-document index, with a presearcher pruning candidates by query terms.
+- Two-stage design: Monitor only decides which queries match (lexical + filters); `Ranking.evaluate` keeps scoring with
+  global-IDF BM25, so negation guard, coverage gate, rankers and the golden-set gate are unchanged.
+- Presearcher cannot prune range filters (price, km, bedrooms) or geo; they still run on the one-doc index. Geo may stay a Java post-filter.
+- Risks: term-graph drift makes registered expansions stale; query sync across replicas; per-instance memory and warm-up.
+- Decision: not now. Trigger is measured growth of matching time with query count (~10k+ queries). First do F01 (cache `active()`).
+- Cheaper alternative: hand-rolled keyword-to-queries map (~100 lines), no analyzer parity.
