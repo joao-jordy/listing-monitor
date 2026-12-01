@@ -8,6 +8,7 @@ import requests
 
 BASE_URL = os.environ.get("BASE_URL", "http://localhost:8080")
 RAV4_QUERY = "used Toyota RAV4 under $15,000 with under 120,000 km near Toronto"
+PET_QUERY = "2 bedroom pet friendly apartment near Toronto under $2,800"
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -74,6 +75,27 @@ class Api:
         return None
 
 
+def metric(name):
+    """Sum of every series of a Prometheus counter or gauge on /metrics; 0.0 when it does not exist yet."""
+    total = 0.0
+    for line in requests.get(f"{BASE_URL}/metrics", timeout=10).text.splitlines():
+        if line.startswith(name) and not line.startswith("#"):
+            head, _, value = line.rpartition(" ")
+            if head == name or head.startswith(name + "{"):
+                total += float(value)
+    return total
+
+
+def wait_for(predicate, timeout=15, step=0.5):
+    """Poll until predicate() is truthy; returns its last value."""
+    deadline = time.time() + timeout
+    value = predicate()
+    while not value and time.time() < deadline:
+        time.sleep(step)
+        value = predicate()
+    return value
+
+
 @pytest.fixture
 def api():
     return Api(user=f"uat-{uuid.uuid4().hex[:8]}")
@@ -85,6 +107,17 @@ def rav4_ad(**overrides):
         "category": "AUTOS", "title": "2017 Toyota RAV4 XLE AWD", "price": 14500, "km": 90000, "city": "Toronto",
         "description": f"One owner, safety certified. UAT {uuid.uuid4().hex[:6]}",
         "attrs": {"make": "Toyota", "model": "RAV4", "body": "SUV", "year": "2017"},
+    }
+    ad.update(overrides)
+    return ad
+
+
+def rental_ad(**overrides):
+    """A 2-bedroom Toronto rental under $2,800 that says pets are welcome, unless overridden."""
+    ad = {
+        "category": "RENTALS", "title": f"Bright 2 bedroom apartment {uuid.uuid4().hex[:6]}", "price": 2500, "city": "Toronto",
+        "description": "Spacious two bedroom. Cats and small dogs welcome.",
+        "attrs": {"bedrooms": "2", "pets": "yes"},
     }
     ad.update(overrides)
     return ad

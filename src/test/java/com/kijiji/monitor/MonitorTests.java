@@ -48,6 +48,16 @@ class MonitorTests {
         assertNotNull(base);
     }
 
+    @Test void negationAfterTheTermAlsoDropsListing() {
+        var seg = Text.segments("Pets are not allowed").get(0);
+        assertTrue(Text.negated(seg, seg.indexOf("pet")));
+        assertFalse(Text.negated(Text.segments("Pets welcome, no smoking").get(0), 0)); // different segment
+        var same = Text.segments("Pets welcome no smoking").get(0);
+        assertFalse(Text.negated(same, same.indexOf("pet"))); // "no" is followed by "smoking", not a denial
+        var no = Text.segments("Pets not welcome").get(0);
+        assertTrue(Text.negated(no, no.indexOf("pet")));
+    }
+
     /** CI ranking gate: V3 must not regress against the baseline on the golden set. */
     @Test void semanticRankerBeatsBaseline() throws Exception {
         var telemetry = new MicrometerTelemetry();

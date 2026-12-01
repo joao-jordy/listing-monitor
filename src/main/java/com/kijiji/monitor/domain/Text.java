@@ -13,6 +13,8 @@ public final class Text {
             "used", "under", "over", "near", "less", "than", "more", "below", "above", "around", "good", "great",
             "very", "well", "will", "can", "all", "new", "available", "contact", "message", "please", "looking");
     static final Set<String> NEGATORS = Set.of("no", "not", "without", "never", "none", "nt");
+    /** Words that, right after a negator, deny the term before it: "pets are not allowed". */
+    static final Set<String> DENIALS = Set.of("allowed", "permitted", "accepted", "welcome", "ok", "okay");
 
     /** Lowercase, split, crude singularisation: "pets" becomes "pet". */
     public static String norm(String token) {
@@ -43,9 +45,14 @@ public final class Text {
         return out;
     }
 
-    /** True when a negator sits within 3 tokens before index i in the same segment. */
+    /**
+     * True when the term at index i is negated in its segment: a negator within 3 tokens before it ("no pets"), or a
+     * negator within 3 tokens after it that is followed by a denial word ("pets are not allowed").
+     */
     public static boolean negated(List<String> segment, int i) {
         for (int j = Math.max(0, i - 3); j < i; j++) if (NEGATORS.contains(segment.get(j))) return true;
+        for (int j = i + 1; j <= Math.min(segment.size() - 2, i + 3); j++)
+            if (NEGATORS.contains(segment.get(j)) && DENIALS.contains(segment.get(j + 1))) return true;
         return false;
     }
 }
