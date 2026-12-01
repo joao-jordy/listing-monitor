@@ -1,43 +1,67 @@
-name: cd
-# Phase 2: not automatic yet. CI (ci.yml) is the gate from day one; enable the push trigger once staging exists.
+name: CD
+# Manual for now. CI (ci.yml) is the gate: this workflow refuses to deploy a commit whose CI is not green.
+# Enable the push trigger once staging exists.
 on:
   workflow_dispatch:
 
 permissions:
   contents: read
   id-token: write   # workload identity federation, no long-lived keys
+  actions: read     # read the CI result for this commit
 
 env:
   GCP_PROJECT: ${{ vars.GCP_PROJECT }}
   REGION: northamerica-northeast2      # Toronto
   SERVICE: listing-monitor
   IMAGE: northamerica-northeast2-docker.pkg.dev/${{ vars.GCP_PROJECT }}/apps/listing-monitor
+  APP_ENV: "STREAM_ADAPTER=gcp,STORE_ADAPTER=gcp,QUEUE_ADAPTER=gcp,GCP_PROJECT=${{ vars.GCP_PROJECT }}"
 
 concurrency:
   group: deploy
   cancel-in-progress: false   # never cancel a deployment midway
 
 jobs:
-  staging:
+  verify-ci:
+    name: Require green CI on this commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the CI run for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          result=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" \
+            --json conclusion --jq '[.[] | select(.conclusion == "success")] | length')
+          [ "$result" -ge 1 ] || { echo "No successful CI run for $GITHUB_SHA: refusing to deploy."; exit 1; }
+
+  deploy-staging:
+    name: Deploy to staging and smoke test
+    needs: verify-ci
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: staging
     outputs:
       url: ${{ steps.deploy.outputs.url }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out code
+        uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+      - name: Authenticate to Google Cloud (workload identity)
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOY_SA }}
-      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
-      - run: gcloud auth configure-docker northamerica-northeast2-docker.pkg.dev --quiet
-      - run: docker build -t "$IMAGE:$GITHUB_SHA" . && docker push "$IMAGE:$GITHUB_SHA"
-      - id: deploy
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker northamerica-northeast2-docker.pkg.dev --quiet
+      - name: Build and push the image (tagged with the commit SHA)
+        run: docker build -t "$IMAGE:$GITHUB_SHA" . && docker push "$IMAGE:$GITHUB_SHA"
+      - name: Deploy to Cloud Run (staging)
+        id: deploy
         run: |
           gcloud run deploy "$SERVICE-staging" --image "$IMAGE:$GITHUB_SHA" --region "$REGION" \
-            --set-env-vars "STREAM_ADAPTER=gcp,STORE_ADAPTER=gcp,GCP_PROJECT=$GCP_PROJECT" \
+            --set-env-vars "$APP_ENV" \
             --min-instances 1 --cpu-boost --allow-unauthenticated
           echo "url=$(gcloud run services describe "$SERVICE-staging" --region "$REGION" --format 'value(status.url)')" >> "$GITHUB_OUTPUT"
       - name: Smoke test staging
@@ -45,24 +69,32 @@ jobs:
           STAGING_URL: ${{ steps.deploy.outputs.url }}
         run: ./scripts/smoke.sh "$STAGING_URL"
 
-  production:
-    needs: staging
+  release-production:
+    name: Canary, verify, then promote or roll back
+    needs: deploy-staging
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production        # required reviewers = manual approval gate
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out code
+        uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+      - name: Authenticate to Google Cloud (workload identity)
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOY_SA }}
-      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
-      - name: Canary 10% of traffic on the new revision
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
+      - name: Deploy the new revision without traffic and send 10% canary traffic
         run: |
           gcloud run deploy "$SERVICE" --image "$IMAGE:$GITHUB_SHA" --region "$REGION" --no-traffic \
-            --set-env-vars "STREAM_ADAPTER=gcp,STORE_ADAPTER=gcp,GCP_PROJECT=$GCP_PROJECT" --tag canary
+            --set-env-vars "$APP_ENV" --tag canary
           gcloud run services update-traffic "$SERVICE" --region "$REGION" --to-tags canary=10
-      - name: Watch p95 alert latency and error rate, then promote or roll back
-        run: ./scripts/canary-check.sh   # queries Cloud Monitoring; exits non-zero to trigger rollback
-      - run: gcloud run services update-traffic "$SERVICE" --region "$REGION" --to-latest
+      - name: Watch p95 alert latency and error rate on the canary
+        run: ./scripts/canary-check.sh   # queries Cloud Monitoring; exits non-zero when the canary is unhealthy
+      - name: Promote the canary to 100% of traffic
+        run: gcloud run services update-traffic "$SERVICE" --region "$REGION" --to-latest
+      - name: Roll back the canary
+        if: failure()
+        run: gcloud run services update-traffic "$SERVICE" --region "$REGION" --to-tags canary=0

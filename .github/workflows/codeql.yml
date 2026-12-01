@@ -1,4 +1,4 @@
-name: codeql
+name: Security - CodeQL
 # CodeQL needs GitHub Advanced Security on private repositories. It runs automatically when the repository is public,
 # or when the repository variable ENABLE_CODEQL is "true" (set it after enabling code scanning in repo settings).
 on:
@@ -13,6 +13,7 @@ permissions:
 
 jobs:
   analyze:
+    name: Analyze Java with CodeQL
     if: ${{ github.event.repository.private == false || vars.ENABLE_CODEQL == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -20,13 +21,16 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out code
+        uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - name: Initialise CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: java-kotlin
           build-mode: none
           queries: security-extended
-      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - name: Analyze and upload results
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: "/language:java-kotlin"

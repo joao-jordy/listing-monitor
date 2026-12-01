@@ -1,4 +1,4 @@
-name: claude-review
+name: AI review - Pull request
 on:
   pull_request:
     types: [opened, synchronize]
@@ -9,12 +9,15 @@ permissions:
 
 jobs:
   review:
+    name: Review the PR against the constitution
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out full history
+        uses: actions/checkout@v4
         with: { fetch-depth: 0, persist-credentials: false }
-      - uses: anthropics/claude-code-action@b316733c35db57a22f891345e735bf74e2ed4ac8 # v1
+      - name: Run Claude review
+        uses: anthropics/claude-code-action@b316733c35db57a22f891345e735bf74e2ed4ac8 # v1
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           prompt: |

@@ -1,6 +1,6 @@
-name: ci
-# Runs on every push and pull request from day one: unit, architecture and ranking gate,
-# then integration tests against the real container stack (docker compose).
+name: CI
+# Every push and pull request: build and test, static analysis, then the real container stack (docker compose),
+# plus infrastructure and monitoring-rule checks. "CI gate" is the single status to require in branch protection.
 on:
   pull_request:
   push:
@@ -14,79 +14,128 @@ permissions:
   contents: read
 
 jobs:
-  unit:
-    name: Unit, architecture rule, ranking gate
+  build-and-test:
+    name: "Build and test (unit, architecture rule, ranking gate)"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out code
+        uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - uses: actions/setup-java@v4
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "25", cache: maven }
-      - run: mvn -B verify
-      - name: Ranking eval in job summary
+      - name: Run tests and quality gates
+        run: mvn -B verify
+      - name: Publish ranking eval to the job summary
         if: always()
         run: |
           echo '### Ranking eval (golden set)' >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           grep -ho '^\(V[123] \|avg \).*' target/surefire-reports/TEST-*.xml | sed -E 's/ {2,}/ /g' >> "$GITHUB_STEP_SUMMARY" || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - name: Upload test reports
+        uses: actions/upload-artifact@v4
         if: always()
-        with: { name: surefire, path: target/surefire-reports }
+        with: { name: test-reports, path: target/surefire-reports, retention-days: 14 }
 
-  bugs:
-    name: "SpotBugs + FindSecBugs (bugs and security patterns)"
+  static-analysis:
+    name: "Static analysis (SpotBugs, FindSecBugs)"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out code
+        uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - uses: actions/setup-java@v4
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "25", cache: maven }
-      - run: mvn -B -DskipTests compile spotbugs:check
-      - uses: actions/upload-artifact@v4
+      - name: Run SpotBugs with FindSecBugs
+        run: mvn -B -DskipTests compile spotbugs:check
+      - name: Upload SpotBugs report
+        uses: actions/upload-artifact@v4
         if: failure()
-        with: { name: spotbugs, path: target/spotbugsXml.xml }
+        with: { name: spotbugs-report, path: target/spotbugsXml.xml, retention-days: 14 }
 
-  integration:
-    name: "Integration tests (docker compose stack)"
-    needs: unit
+  stack-tests:
+    name: "Stack tests (compose: integration, UAT, image scan)"
+    needs: build-and-test
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out code
+        uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - name: Build hardened image and start the stack
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: uat/requirements.txt }
+      - name: Build the hardened image and start the stack
         run: docker compose up -d --build --wait --wait-timeout 240
-      - name: Integration tests
+      - name: Run integration tests
         run: ./scripts/integration.sh
-      - name: "UAT (pytest), RAV4 main use case"
+      - name: "Run UAT (pytest): RAV4 main use case"
         run: |
           python3 -m pip install --quiet -r uat/requirements.txt
-          python3 -m pytest uat
-      - name: Scan runtime image (fixable HIGH and CRITICAL fail the build)
+          python3 -m pytest uat --junitxml=uat-report.xml
+      - name: Scan the runtime image (fixable HIGH and CRITICAL fail the build)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with: { image-ref: listing-monitor:local, severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true }
-      - name: Container logs on failure
+      - name: Upload UAT report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: uat-report, path: uat-report.xml, retention-days: 14, if-no-files-found: ignore }
+      - name: Show container logs on failure
         if: failure()
         run: docker compose logs --no-color --tail 300
-      - run: docker compose down -v
+      - name: Stop the stack
         if: always()
+        run: docker compose down -v
 
-  terraform:
-    name: "Terraform fmt, validate, misconfiguration scan"
+  iac-checks:
+    name: "Infrastructure checks (Terraform fmt, validate, misconfiguration scan)"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
       run:
         working-directory: infra/terraform
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out code
+        uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
-      - run: terraform fmt -check -recursive
-      - run: terraform init -backend=false -input=false
-      - run: terraform validate
-      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+      - name: Check formatting
+        run: terraform fmt -check -recursive
+      - name: Initialise without a backend
+        run: terraform init -backend=false -input=false
+      - name: Validate configuration
+        run: terraform validate
+      - name: Scan for misconfigurations (HIGH and CRITICAL fail the build)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with: { scan-type: config, scan-ref: infra/terraform, severity: "CRITICAL,HIGH", exit-code: "1" }
+
+  monitoring-rules:
+    name: "Monitoring checks (Prometheus alert rules)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Validate Prometheus alert rules with promtool
+        run: docker run --rm --entrypoint promtool -v "$PWD/ops":/ops:ro prom/prometheus:v3.5.0 check rules /ops/alerts.yml
+
+  ci-gate:
+    name: CI gate
+    # One stable status to require in branch protection: renaming or adding jobs above never breaks the rule.
+    if: always()
+    needs: [build-and-test, static-analysis, stack-tests, iac-checks, monitoring-rules]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Fail unless every required job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: $RESULTS"
+          for r in $RESULTS; do [ "$r" = "success" ] || exit 1; done
