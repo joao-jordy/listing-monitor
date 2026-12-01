@@ -34,7 +34,7 @@ jobs:
         with: { name: surefire, path: target/surefire-reports }
 
   integration:
-    name: Integration tests (docker compose: app, Postgres, floci, Prometheus, Grafana)
+    name: "Integration tests (docker compose stack)"
     needs: unit
     runs-on: ubuntu-latest
     timeout-minutes: 20

@@ -71,13 +71,19 @@ public final class WebServer {
     private void safe(HttpExchange ex, Handler h) {
         try { h.handle(ex); }
         catch (IllegalArgumentException e) { send(ex, 400, Map.of("error", String.valueOf(e.getMessage()))); }
-        catch (Exception e) { e.printStackTrace(); send(ex, 500, Map.of("error", String.valueOf(e))); }
+        catch (Exception e) {
+            String id = java.util.UUID.randomUUID().toString().substring(0, 8); // details stay in the server log
+            System.err.println("error " + id + " " + ex.getRequestMethod() + " " + ex.getRequestURI().getPath() + ": " + e);
+            send(ex, 500, Map.of("error", "internal error", "correlationId", id));
+        }
         finally { ex.close(); }
     }
 
     private void route(HttpExchange ex) throws Exception {
         String path = ex.getRequestURI().getPath(), method = ex.getRequestMethod();
         Map<String, String> q = query(ex);
+        // DEMO IDENTITY: the user comes from a query parameter so the UI can switch personas. Production takes the
+        // user from the platform session or token (Identity context, conformist) and ignores this parameter.
         String user = q.getOrDefault("user", "demo");
         switch (method + " " + path) {
             case "GET /metrics" -> sendRaw(ex, 200, "text/plain; version=0.0.4", telemetry.scrape().getBytes(StandardCharsets.UTF_8));

@@ -26,4 +26,5 @@ CQRS: writes go to Postgres (`SqlCatalog`, transactional outbox), events flow th
 `sdlc-flow` how work moves from idea to production · `hexagonal-change` adding a port or adapter · `ranking-change` safe ranking work · `observability-checklist` · plus the spec-kit skills (`speckit-*`).
 
 ## Known limits
+No authentication in the prototype: the user id is a query parameter (demo persona switch). Production reads it from the platform session. Compose ports bind to 127.0.0.1; Postgres credentials are demo values.
 Single-instance index; semantic score is concept coverage over a term graph (no embeddings); negation guard is rule-based; English only.

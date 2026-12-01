@@ -1,8 +1,9 @@
 services:
   postgres:                      # CQRS write side: system of record for the listing catalog
     image: postgres:17-alpine
+    # demo credentials, local only; production uses Secret Manager (see infra/)
     environment: { POSTGRES_USER: app, POSTGRES_PASSWORD: app, POSTGRES_DB: catalog }
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:5432:5432"]   # local only
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U app -d catalog"]
       interval: 3s
@@ -10,11 +11,11 @@ services:
 
   floci:
     image: floci/floci-gcp:latest
-    ports: ["4588:4588"]
+    ports: ["127.0.0.1:4588:4588"]
 
   app:
     build: .
-    ports: ["8080:8080"]
+    ports: ["127.0.0.1:8080:8080"]
     environment:
       PORT: 8080
       SEED_LISTINGS: 1500
@@ -52,16 +53,16 @@ services:
   prometheus:
     image: prom/prometheus:latest
     volumes: ["./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
-    ports: ["9090:9090"]
+    ports: ["127.0.0.1:9090:9090"]
     depends_on: [app]
 
   grafana:
     image: grafana/grafana:latest
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
-      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
     volumes:
       - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./ops/grafana/dashboards:/var/lib/grafana/dashboards:ro
-    ports: ["3000:3000"]
+    ports: ["127.0.0.1:3000:3000"]
     depends_on: [prometheus]

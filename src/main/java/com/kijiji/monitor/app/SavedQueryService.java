@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.UUID;
 
 public final class SavedQueryService {
+    static final int MAX_PER_USER = 50;
     private final SavedQueries repo;
     private final QueryParser parser;
     private final TermGraph graph;
@@ -36,7 +37,10 @@ public final class SavedQueryService {
     public SavedQuery save(String userId, String name, String raw, String rankerId) {
         Criteria c = parse(raw);
         Ranking.byId(rankerId); // validates
-        graph.observe(c.keywords(), 3); // the graph learns from what users ask for
+        var mine = repo.byUser(userId);
+        if (mine.size() >= MAX_PER_USER) throw new IllegalArgumentException("saved search limit reached (" + MAX_PER_USER + ")");
+        // The graph learns from what users ask for, but one user cannot repeat the same keywords to inflate edges.
+        if (mine.stream().noneMatch(q -> q.criteria().keywords().equals(c.keywords()))) graph.observe(c.keywords(), 1);
         var q = new SavedQuery(UUID.randomUUID().toString(), userId, name == null || name.isBlank() ? raw : name,
                 raw, c, rankerId, Instant.now(), true);
         repo.save(q);
