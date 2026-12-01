@@ -5,3 +5,4 @@ target/
 *.tfstate*
 *.tfvars.local
 .terraform.lock.hcl.bak
+.scan/

@@ -6,7 +6,7 @@ BASE="${1:-http://localhost:8080}"
 USER_ID="smoke-$RANDOM"
 
 for i in $(seq 1 60); do curl -sf "$BASE/health" >/dev/null && break || sleep 2; done
-curl -sf "$BASE/health" | grep -q UP
+HEALTH=$(curl -sf "$BASE/health"); [[ "$HEALTH" == *UP* ]] || { echo "health not UP: $HEALTH"; exit 1; }
 
 curl -sf -X POST "$BASE/api/saved?user=$USER_ID" \
   -d '{"q":"used Toyota RAV4 under $15,000 with under 120,000 km near Toronto","ranker":"V3"}' >/dev/null
@@ -29,5 +29,6 @@ assert a[0]["listing"]["price"] == 14500, "wrong listing alerted"
 assert a[0]["latencyMs"] < 60000, "latency SLO breached"
 print("alert ok:", a[0]["listing"]["title"], a[0]["latencyMs"], "ms", a[0]["reasons"][:2])'
 
-curl -sf "$BASE/metrics" | grep -q '^alert_latency_seconds_count' || { echo "missing alert latency metric"; exit 1; }
+METRICS=$(curl -sf "$BASE/metrics")
+grep -q '^alert_latency_seconds_count' <<<"$METRICS" || { echo "missing alert latency metric"; exit 1; }
 echo "SMOKE PASSED"

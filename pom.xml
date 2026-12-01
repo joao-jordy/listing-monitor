@@ -11,13 +11,19 @@
     <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <lucene.version>10.3.0</lucene.version>
-    <jackson.version>2.19.0</jackson.version>
+    <jackson.version>2.21.7</jackson.version>
     <micrometer.version>1.15.0</micrometer.version>
     <junit.version>5.12.2</junit.version>
   </properties>
 
   <dependencyManagement>
     <dependencies>
+      <!-- explicit entry wins over the BOM: fixes known CVEs in the BOM-managed version -->
+      <dependency>
+        <groupId>com.google.guava</groupId>
+        <artifactId>guava</artifactId>
+        <version>33.7.2-jre</version>
+      </dependency>
       <dependency>
         <groupId>com.google.cloud</groupId>
         <artifactId>libraries-bom</artifactId>
@@ -40,7 +46,7 @@
     <dependency>
       <groupId>org.postgresql</groupId>
       <artifactId>postgresql</artifactId>
-      <version>42.7.7</version>
+      <version>42.7.12</version>
     </dependency>
     <dependency>
       <groupId>org.apache.lucene</groupId>

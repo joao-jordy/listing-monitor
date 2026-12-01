@@ -21,16 +21,17 @@ curl -sf -X POST "$BASE/api/listings" -d '{"category":"RENTALS","title":"2 bedro
 curl -sf -X POST "$BASE/api/listings" -d '{"category":"RENTALS","title":"2 bedroom condo for rent in Toronto","description":"Cats and small dogs welcome. Near subway.","price":2500,"city":"Toronto","attrs":{"bedrooms":"2","pets":"yes"}}' >/dev/null
 for i in $(seq 1 20); do N=$(curl -sf "$BASE/api/alerts?user=$U" | json 'len(d)'); [ "$N" -ge 1 ] && break; sleep 1; done
 sleep 2
-curl -sf "$BASE/api/alerts?user=$U" | json 'len(d)' | grep -qx 1 || fail "expected exactly one alert (the pet-welcoming ad)"
+COUNT=$(curl -sf "$BASE/api/alerts?user=$U" | json 'len(d)'); [ "$COUNT" = "1" ] || fail "expected exactly one alert (the pet-welcoming ad), got $COUNT"
 
 echo "4/5 ranking API and metrics"
-curl -sf "$BASE/api/eval" | json 'sum(m["ndcgAt10"] for m in d["metrics"] if m["ranker"]=="V3") >= sum(m["ndcgAt10"] for m in d["metrics"] if m["ranker"]=="V1")' | grep -q True || fail "V3 below V1"
+OK=$(curl -sf "$BASE/api/eval" | json 'sum(m["ndcgAt10"] for m in d["metrics"] if m["ranker"]=="V3") >= sum(m["ndcgAt10"] for m in d["metrics"] if m["ranker"]=="V1")'); [ "$OK" = "True" ] || fail "V3 below V1"
+METRICS=$(curl -sf "$BASE/metrics")
 for m in alert_latency_seconds_count projection_lag_seconds_count outbox_pending alerts_sent_total; do
-  curl -sf "$BASE/metrics" | grep -q "^$m" || fail "metric $m missing"
+  grep -q "^$m" <<<"$METRICS" || fail "metric $m missing"
 done
 echo "5/5 persistence: saved searches survive an app restart (Firestore)"
 docker compose restart app >/dev/null
 for i in $(seq 1 60); do curl -sf "$BASE/health" >/dev/null && break || sleep 2; done
-curl -sf "$BASE/api/saved?user=$U" | json 'len(d)' | grep -qx 1 || fail "saved search lost after restart"
+COUNT=$(curl -sf "$BASE/api/saved?user=$U" | json 'len(d)'); [ "$COUNT" = "1" ] || fail "saved search lost after restart (got $COUNT)"
 
 echo "INTEGRATION PASSED"

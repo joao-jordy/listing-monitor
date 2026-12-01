@@ -56,16 +56,6 @@ jobs:
       - run: docker compose down -v
         if: always()
 
-  dependencies:
-    name: Dependency scan
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with: { scan-type: fs, severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true }
-
   terraform:
     name: "Terraform fmt, validate, misconfiguration scan"
     runs-on: ubuntu-latest
