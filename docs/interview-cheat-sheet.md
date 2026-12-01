@@ -37,7 +37,7 @@ Hexagonal (ports and adapters), Java 25 virtual threads. CQRS: Postgres write si
 - **Single instance?** Yes. Next: Lucene Monitor or a sharded query index; CDC instead of the polling outbox.
 - **Where do agents help, where do humans decide?** Agents: scaffolding, adapters, tests, upgrades. Humans: specs, ranking changes, notification copy. CI gates (architecture rule, ranking gate) catch regressions.
 - **Why DDD?** Core is matching and relevance; the catalog is upstream. Invariants (one alert per search and listing, negation never matches) become the first TDD tests.
-- **Is the pipeline proven?** Same commands pass locally (`make verify`); workflows written, not yet run on GitHub.
+- **Is the pipeline proven?** Yes for CI: green on GitHub (unit, SpotBugs, Terraform checks, compose integration + pytest UAT + image scan, Gitleaks, workflow lint). It caught real issues (CVEs in jackson/guava/postgresql, racy counters). CodeQL wired but skipped until public or GHAS. The Cloud Run deploy workflow has not run.
 
 ## Also say
 - 16 pytest acceptance tests cover the RAV4 use case end to end; CI runs them. They found a cold-start slowness (first eval after restart over 15 s), now warmed at startup.
