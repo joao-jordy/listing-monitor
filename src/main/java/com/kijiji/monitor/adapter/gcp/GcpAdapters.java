@@ -37,6 +37,17 @@ public final class GcpAdapters {
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
 
+    /** Plaintext channel to the emulator (the only target these adapters support today). */
+    static TransportChannelProvider channel(String host) {
+        ManagedChannel ch = ManagedChannelBuilder.forTarget(host).usePlaintext().build();
+        return FixedTransportChannelProvider.create(GrpcTransportChannel.create(ch));
+    }
+
+    /** Create-if-missing: an existing topic or subscription is fine. */
+    static void lenient(Runnable create) {
+        try { create.run(); } catch (com.google.api.gax.rpc.AlreadyExistsException ignored) {}
+    }
+
     /** Listing events over Pub/Sub: publish to topic, subscribe through a streaming pull subscription. */
     public static final class PubSubStream implements ListingStream {
         private final TransportChannelProvider channel;
@@ -45,20 +56,18 @@ public final class GcpAdapters {
         private final Publisher publisher;
 
         public PubSubStream(String project, String host) throws Exception {
-            ManagedChannel ch = ManagedChannelBuilder.forTarget(host).usePlaintext().build();
-            channel = FixedTransportChannelProvider.create(GrpcTransportChannel.create(ch));
+            channel = channel(host);
             topic = TopicName.of(project, "listing-events");
             sub = ProjectSubscriptionName.of(project, "listing-monitor");
             var admin = TopicAdminSettings.newBuilder().setTransportChannelProvider(channel)
                     .setCredentialsProvider(NoCredentialsProvider.create()).build();
             try (var t = TopicAdminClient.create(admin)) {
-                try { t.createTopic(topic); } catch (com.google.api.gax.rpc.AlreadyExistsException ignored) {}
+                lenient(() -> t.createTopic(topic));
             }
             var subAdmin = SubscriptionAdminSettings.newBuilder().setTransportChannelProvider(channel)
                     .setCredentialsProvider(NoCredentialsProvider.create()).build();
             try (var s = SubscriptionAdminClient.create(subAdmin)) {
-                try { s.createSubscription(sub, topic, PushConfig.getDefaultInstance(), 10); }
-                catch (com.google.api.gax.rpc.AlreadyExistsException ignored) {}
+                lenient(() -> s.createSubscription(sub, topic, PushConfig.getDefaultInstance(), 10));
             }
             publisher = Publisher.newBuilder(topic).setChannelProvider(channel)
                     .setCredentialsProvider(NoCredentialsProvider.create()).build();
@@ -92,8 +101,7 @@ public final class GcpAdapters {
 
         public PubSubAlertQueue(String project, String host, Telemetry telemetry) throws Exception {
             this.telemetry = telemetry;
-            ManagedChannel ch = ManagedChannelBuilder.forTarget(host).usePlaintext().build();
-            channel = FixedTransportChannelProvider.create(GrpcTransportChannel.create(ch));
+            channel = channel(host);
             topic = TopicName.of(project, "alert-notifications");
             dead = TopicName.of(project, "alert-notifications-dlq");
             sub = ProjectSubscriptionName.of(project, "alert-dispatcher");
@@ -101,17 +109,15 @@ public final class GcpAdapters {
             var topicAdmin = TopicAdminSettings.newBuilder().setTransportChannelProvider(channel)
                     .setCredentialsProvider(NoCredentialsProvider.create()).build();
             try (var t = TopicAdminClient.create(topicAdmin)) {
-                for (var tn : List.of(topic, dead)) try { t.createTopic(tn); } catch (com.google.api.gax.rpc.AlreadyExistsException ignored) {}
+                for (var tn : List.of(topic, dead)) lenient(() -> t.createTopic(tn));
             }
             var subAdmin = SubscriptionAdminSettings.newBuilder().setTransportChannelProvider(channel)
                     .setCredentialsProvider(NoCredentialsProvider.create()).build();
             try (var s = SubscriptionAdminClient.create(subAdmin)) {
-                try { s.createSubscription(deadSub, dead, PushConfig.getDefaultInstance(), 10); }
-                catch (com.google.api.gax.rpc.AlreadyExistsException ignored) {}
+                lenient(() -> s.createSubscription(deadSub, dead, PushConfig.getDefaultInstance(), 10));
                 var main = Subscription.newBuilder().setName(sub.toString()).setTopic(topic.toString()).setAckDeadlineSeconds(10)
                         .setDeadLetterPolicy(DeadLetterPolicy.newBuilder().setDeadLetterTopic(dead.toString()).setMaxDeliveryAttempts(5)).build();
-                try { s.createSubscription(main); }
-                catch (com.google.api.gax.rpc.AlreadyExistsException ignored) {}
+                lenient(() -> s.createSubscription(main));
             }
             publisher = Publisher.newBuilder(topic).setChannelProvider(channel)
                     .setCredentialsProvider(NoCredentialsProvider.create()).build();
@@ -122,7 +128,6 @@ public final class GcpAdapters {
         @Override public void publish(Alert a) {
             try {
                 publisher.publish(PubsubMessage.newBuilder().setData(ByteString.copyFromUtf8(JSON.writeValueAsString(a))).build());
-                telemetry.count("notifications.published");
             } catch (Exception e) { throw new RuntimeException(e); }
         }
 

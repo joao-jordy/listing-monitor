@@ -61,14 +61,15 @@ public final class Main {
         boolean geminiFirst = Boolean.parseBoolean(env.getOrDefault("GEMINI_PRIMARY", "true"));
         boolean useGemini = (choice.equals("gemini") || choice.equals("auto")) && hasGemini;
         boolean useClaude = (choice.equals("claude") || choice.equals("auto")) && hasClaude;
-        for (boolean gemini : geminiFirst ? new boolean[]{false, true} : new boolean[]{true, false}) { // innermost (failover) first
-            if (gemini && useGemini) queryParser = new com.kijiji.monitor.adapter.parse.GeminiQueryParser(
-                    env.getOrDefault("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com"), env.get("GEMINI_API_KEY"),
-                    modelOr(env.get("GEMINI_MODEL"), "gemini-3.8-flash"), budget, queryParser, telemetry);
-            if (!gemini && useClaude) queryParser = new com.kijiji.monitor.adapter.parse.ClaudeQueryParser(
-                    env.getOrDefault("ANTHROPIC_BASE_URL", "https://api.anthropic.com"), env.get("ANTHROPIC_API_KEY"),
-                    modelOr(env.get("CLAUDE_MODEL"), "claude-haiku-5-5"), budget, queryParser, telemetry);
-        }
+        java.util.function.UnaryOperator<com.kijiji.monitor.port.Ports.QueryParser> gemini = next -> !useGemini ? next
+                : new com.kijiji.monitor.adapter.parse.GeminiQueryParser(
+                        env.getOrDefault("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com"), env.get("GEMINI_API_KEY"),
+                        modelOr(env.get("GEMINI_MODEL"), "gemini-3.8-flash"), budget, next, telemetry);
+        java.util.function.UnaryOperator<com.kijiji.monitor.port.Ports.QueryParser> claude = next -> !useClaude ? next
+                : new com.kijiji.monitor.adapter.parse.ClaudeQueryParser(
+                        env.getOrDefault("ANTHROPIC_BASE_URL", "https://api.anthropic.com"), env.get("ANTHROPIC_API_KEY"),
+                        modelOr(env.get("CLAUDE_MODEL"), "claude-haiku-5-5"), budget, next, telemetry);
+        queryParser = geminiFirst ? gemini.apply(claude.apply(rules)) : claude.apply(gemini.apply(rules));
         System.out.println("query parser: search=RuleQueryParser, saved-search enrichment=" + (queryParser == rules ? "none" : queryParser.getClass().getSimpleName()));
         var savedService = new SavedQueryService(queries, rules, queryParser == rules ? null : queryParser, vthreads, graph, telemetry);
         var searchService = new SearchService(index, graph, telemetry);
@@ -84,7 +85,11 @@ public final class Main {
                 new com.kijiji.monitor.adapter.notify.LogGateway(Double.parseDouble(env.getOrDefault("GATEWAY_FAIL_RATE", "0"))),
                 telemetry, Integer.parseInt(env.getOrDefault("GATEWAY_MAX_ATTEMPTS", "3")),
                 Long.parseLong(env.getOrDefault("GATEWAY_BACKOFF_MS", "200")));
-        var notifier = (com.kijiji.monitor.port.Ports.Notifier) a -> { holder[0].notifier().notify(a); alertQueue.publish(a); };
+        var notifier = (com.kijiji.monitor.port.Ports.Notifier) a -> {
+            holder[0].notifier().notify(a);
+            try { alertQueue.publish(a); telemetry.count("notifications.published"); }
+            catch (RuntimeException e) { telemetry.count("notifications.publish_errors"); } // a queue outage must not break matching
+        };
         var match = new MatchService(index, queries, alerts, notifier, stream, catalog, graph, telemetry, vthreads);
         holder[0] = new WebServer(searchService, savedService, match, evalService, alerts, index, telemetry, sample);
         holder[0].start(port);

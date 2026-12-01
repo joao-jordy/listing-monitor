@@ -5,13 +5,14 @@ import com.kijiji.monitor.port.Ports.AlertQueue;
 import com.kijiji.monitor.port.Ports.Gateway;
 import com.kijiji.monitor.port.Ports.Telemetry;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Consumes the alert queue and hands each alert to the gateway at most once per (query, listing).
- * - Duplicates: the queue is at-least-once, so a key is CLAIMED before sending. A redelivery (or a concurrent twin)
- *   of a delivered or in-flight alert is acknowledged without a second send.
+ * - Duplicates: the queue is at-least-once, so a key is CLAIMED before sending and kept after success. A redelivery
+ *   (or a concurrent twin) of a delivered or in-flight alert is acknowledged without a second send.
  * - Retries: a failing gateway call is retried here with backoff; if every attempt fails the claim is released and the
  *   exception is rethrown so the queue redelivers, and eventually dead-letters.
  */
@@ -20,9 +21,11 @@ public final class NotificationDispatcher {
     private final Telemetry telemetry;
     private final int maxAttempts;
     private final long backoffMs;
-    // ponytail: in-memory key sets, one dispatcher instance. Durable key store when it scales out.
-    private final Set<String> delivered = ConcurrentHashMap.newKeySet();
-    private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
+    private static final int MAX_KEYS = 100_000;
+    // ponytail: in-memory, bounded (oldest keys evicted), one dispatcher instance. Durable key store when it scales out.
+    private final Set<String> claimed = Collections.synchronizedSet(Collections.newSetFromMap(new LinkedHashMap<>() {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, Boolean> e) { return size() > MAX_KEYS; }
+    }));
 
     public NotificationDispatcher(AlertQueue queue, Gateway gateway, Telemetry telemetry, int maxAttempts, long backoffMs) {
         this.gateway = gateway; this.telemetry = telemetry; this.maxAttempts = Math.max(1, maxAttempts); this.backoffMs = backoffMs;
@@ -31,12 +34,11 @@ public final class NotificationDispatcher {
 
     void handle(Alert a) throws Exception {
         String key = a.queryId() + "|" + a.listing().id();
-        if (delivered.contains(key) || !inFlight.add(key)) { telemetry.count("notifications.duplicate"); return; }
+        if (!claimed.add(key)) { telemetry.count("notifications.duplicate"); return; }
         try {
             for (int attempt = 1; ; attempt++) {
                 try {
                     gateway.deliver(a);
-                    delivered.add(key);
                     telemetry.count("notifications.delivered");
                     return;
                 } catch (Exception e) {
@@ -46,8 +48,9 @@ public final class NotificationDispatcher {
                     Thread.sleep(backoffMs * (1L << (attempt - 1)));
                 }
             }
-        } finally {
-            inFlight.remove(key);
+        } catch (Exception e) {
+            claimed.remove(key); // release so the queue's redelivery can try again
+            throw e;
         }
     }
 }

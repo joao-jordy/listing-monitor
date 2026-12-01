@@ -79,7 +79,6 @@ public final class MemoryAdapters {
         private final Telemetry telemetry;
         public AlertQueueMem(ExecutorService exec, Telemetry telemetry) { this.exec = exec; this.telemetry = telemetry; }
         @Override public void publish(Alert a) {
-            telemetry.count("notifications.published");
             handlers.forEach(h -> exec.submit(() -> {
                 for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
                     try { h.accept(a); return; }

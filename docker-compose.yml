@@ -32,6 +32,7 @@ services:
       QUEUE_ADAPTER: ${QUEUE_ADAPTER:-gcp}
       GATEWAY_FAIL_RATE: ${GATEWAY_FAIL_RATE:-0}   # >0 simulates gateway outages (retry + dead-letter demo)
       GATEWAY_MAX_ATTEMPTS: ${GATEWAY_MAX_ATTEMPTS:-3}
+      GATEWAY_BACKOFF_MS: ${GATEWAY_BACKOFF_MS:-200}
       PARSER: ${PARSER:-auto}               # rules | claude | gemini | auto
       GEMINI_PRIMARY: ${GEMINI_PRIMARY:-true}  # false = Claude primary, Gemini failover
       CLAUDE_MODEL: ${CLAUDE_MODEL:-}

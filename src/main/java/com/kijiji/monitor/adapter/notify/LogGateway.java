@@ -5,6 +5,7 @@ import com.kijiji.monitor.port.Ports.Gateway;
 
 /** Stub channel: logs the notification. Real email/push providers plug in behind the same port (T17). */
 public final class LogGateway implements Gateway {
+    private static final java.util.regex.Pattern CNTRL = java.util.regex.Pattern.compile("\\p{Cntrl}");
     private final double failRate; // demo switch to exercise retry + dead-letter; 0 in normal runs
 
     public LogGateway(double failRate) { this.failRate = failRate; }
@@ -15,5 +16,5 @@ public final class LogGateway implements Gateway {
     }
 
     /** User-controlled text must not forge log lines: drop CR/LF and other control characters. */
-    public static String clean(String s) { return s == null ? "" : s.replaceAll("\\p{Cntrl}", "?"); }
+    public static String clean(String s) { return s == null ? "" : CNTRL.matcher(s).replaceAll("?"); }
 }
