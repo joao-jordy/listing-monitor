@@ -49,4 +49,4 @@ docker run --rm -v "$PWD":/src -v maven-cache:/root/.m2 -w /src maven:3-eclipse-
 ## Map
 `CLAUDE.md` team context · `.specify/` constitution and spec-kit · `specs/001-listing-monitor` core spec, plan, tasks · `specs/002-durable-notification-and-sync-alarm` (built) ·
 `specs/003-search-ha-and-media-cdn` (design only) · `.claude/skills` team skills and `.claude/settings.json` shared permissions · `docs/ddd.md` domain model · `docs/adr` decisions ·
-`docs/interview-cheat-sheet.md` · `.github/workflows` CI/CD (require the `CI gate` check in branch protection) · `ops/` Prometheus rules and Grafana.
+`docs/HANDOVER.md` handover (run, operate, known gaps) · `docs/interview-cheat-sheet.md` · `.github/workflows` CI/CD (require the `CI gate` check in branch protection) · `ops/` Prometheus rules and Grafana.
