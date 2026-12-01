@@ -26,6 +26,7 @@ Phase 3, platform
 - [x] T15c GeminiQueryParser adapter (structured output); shared LlmQueryParser base; PARSER=rules|claude|gemini|auto; fake-API tests, not yet live
 - [ ] T15d Compare parsers on the golden queries (accuracy, latency, cost)
 - [ ] T15b LLM judge for borderline scores
+- [x] T22 Static analysis: SpotBugs+FindSecBugs (CI), Gitleaks (CI + pre-commit), CodeQL (gated until GHAS or public)
 - [ ] T16 OpenTelemetry traces across ingest, match, notify
 - [ ] T17 Real channels (push, email) with consent flow
 - [ ] T18 Online experiment harness: holdout assignment and click feedback loop

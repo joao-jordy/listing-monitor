@@ -5,6 +5,7 @@ import com.kijiji.monitor.domain.Model.*;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,8 +25,13 @@ public final class Ranking {
             true, true, 1, 0, 0, 0, 0, 0, false);
     public static final Ranker V3 = new Ranker("V3", "Semantic: expansion + concept coverage + recency + price fit + negation guard",
             true, false, 0.45, 0.30, 0.10, 0.15, 0.20, 0.66, true);
-    public static final Map<String, Ranker> ALL = new LinkedHashMap<>();
-    static { for (Ranker r : List.of(V1, V2, V3)) ALL.put(r.id(), r); }
+    public static final Map<String, Ranker> ALL = Collections.unmodifiableMap(registry());
+
+    private static Map<String, Ranker> registry() {
+        Map<String, Ranker> m = new LinkedHashMap<>();
+        for (Ranker r : List.of(V1, V2, V3)) m.put(r.id(), r);
+        return m;
+    }
 
     public static Ranker byId(String id) {
         Ranker r = ALL.get(id == null ? "V3" : id.toUpperCase());

@@ -20,8 +20,8 @@ public final class SavedQueryService {
     public SavedQueryService(SavedQueries repo, QueryParser parser, TermGraph graph, Telemetry telemetry) {
         this.repo = repo; this.parser = parser; this.graph = graph; this.telemetry = telemetry;
         telemetry.gauge("savedqueries.active", () -> repo.active().size());
-        telemetry.gauge("cache.parse.hits", () -> parseCache.hits);
-        telemetry.gauge("cache.parse.misses", () -> parseCache.misses);
+        telemetry.gauge("cache.parse.hits", parseCache.hits::get);
+        telemetry.gauge("cache.parse.misses", parseCache.misses::get);
     }
 
     /** LLM or rules parse, cached: the same text is never parsed twice within 10 minutes. */

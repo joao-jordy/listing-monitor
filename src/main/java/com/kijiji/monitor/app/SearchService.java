@@ -20,8 +20,8 @@ public final class SearchService {
 
     public SearchService(ListingIndex index, TermGraph graph, Telemetry telemetry) {
         this.index = index; this.graph = graph; this.telemetry = telemetry;
-        telemetry.gauge("cache.search.hits", () -> cache.hits);
-        telemetry.gauge("cache.search.misses", () -> cache.misses);
+        telemetry.gauge("cache.search.hits", cache.hits::get);
+        telemetry.gauge("cache.search.misses", cache.misses::get);
     }
 
     /** Uncached: used by eval and compare so results are reproducible. */

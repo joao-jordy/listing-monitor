@@ -35,6 +35,20 @@ jobs:
         if: always()
         with: { name: surefire, path: target/surefire-reports }
 
+  bugs:
+    name: "SpotBugs + FindSecBugs (bugs and security patterns)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "25", cache: maven }
+      - run: mvn -B -DskipTests compile spotbugs:check
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: spotbugs, path: target/spotbugsXml.xml }
+
   integration:
     name: "Integration tests (docker compose stack)"
     needs: unit
