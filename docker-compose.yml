@@ -30,9 +30,10 @@ services:
       PUBSUB_EMULATOR_HOST: floci:4588
       FIRESTORE_EMULATOR_HOST: floci:4588
       PARSER: ${PARSER:-auto}               # rules | claude | gemini | auto
+      GEMINI_PRIMARY: ${GEMINI_PRIMARY:-true}  # false = Claude primary, Gemini failover
       CLAUDE_MODEL: ${CLAUDE_MODEL:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_API_KEY: ""  # ignored for now; restore to ${ANTHROPIC_API_KEY:-} to enable Claude
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     depends_on:
       floci:

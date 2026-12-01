@@ -50,21 +50,22 @@ public final class Main {
         telemetry.gauge("index.size", index::size);
         telemetry.gauge("termgraph.nodes", graph::nodes);
 
-        // PARSER=rules|claude|gemini; default: claude if ANTHROPIC_API_KEY, else gemini if GEMINI_API_KEY, else rules.
+        // PARSER=rules|claude|gemini; default auto: Gemini first (GEMINI_PRIMARY=false for Claude first), rules last.
         com.kijiji.monitor.port.Ports.QueryParser rules = new RuleQueryParser();
         com.kijiji.monitor.port.Ports.QueryParser queryParser = rules;
         String choice = env.getOrDefault("PARSER", "auto");
         int budget = Integer.parseInt(env.getOrDefault("PARSER_DAILY_BUDGET", "1000"));
         boolean hasClaude = env.get("ANTHROPIC_API_KEY") != null && !env.get("ANTHROPIC_API_KEY").isBlank();
         boolean hasGemini = env.get("GEMINI_API_KEY") != null && !env.get("GEMINI_API_KEY").isBlank();
-        // Chain: [claude] -> [gemini] -> rules. Each LLM adapter falls back to the next one on any failure.
-        if ((choice.equals("gemini") || choice.equals("auto")) && hasGemini) {
-            queryParser = new com.kijiji.monitor.adapter.parse.GeminiQueryParser(
+        // Chain order: GEMINI_PRIMARY (default true) puts Gemini first, Claude as failover; false reverses. Rules always last.
+        boolean geminiFirst = Boolean.parseBoolean(env.getOrDefault("GEMINI_PRIMARY", "true"));
+        boolean useGemini = (choice.equals("gemini") || choice.equals("auto")) && hasGemini;
+        boolean useClaude = (choice.equals("claude") || choice.equals("auto")) && hasClaude;
+        for (boolean gemini : geminiFirst ? new boolean[]{false, true} : new boolean[]{true, false}) { // innermost (failover) first
+            if (gemini && useGemini) queryParser = new com.kijiji.monitor.adapter.parse.GeminiQueryParser(
                     env.getOrDefault("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com"), env.get("GEMINI_API_KEY"),
                     modelOr(env.get("GEMINI_MODEL"), "gemini-3.8-flash"), budget, queryParser, telemetry);
-        }
-        if ((choice.equals("claude") || choice.equals("auto")) && hasClaude) {
-            queryParser = new com.kijiji.monitor.adapter.parse.ClaudeQueryParser(
+            if (!gemini && useClaude) queryParser = new com.kijiji.monitor.adapter.parse.ClaudeQueryParser(
                     env.getOrDefault("ANTHROPIC_BASE_URL", "https://api.anthropic.com"), env.get("ANTHROPIC_API_KEY"),
                     modelOr(env.get("CLAUDE_MODEL"), "claude-haiku-5-5"), budget, queryParser, telemetry);
         }
