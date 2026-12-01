@@ -50,3 +50,24 @@ resource "google_monitoring_alert_policy" "dead_letters" {
 
   notification_channels = google_monitoring_notification_channel.email[*].id
 }
+
+resource "google_monitoring_alert_policy" "notification_dead_letters" {
+  display_name = "${local.name}: alert notifications landing in dead-letter topic"
+  combiner     = "OR"
+
+  conditions {
+    display_name = "alert dead-letter publishes > 0"
+    condition_threshold {
+      filter          = "resource.type = \"pubsub_topic\" AND resource.labels.topic_id = \"${google_pubsub_topic.alert_notifications_dead.name}\" AND metric.type = \"pubsub.googleapis.com/topic/send_message_operation_count\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 0
+      duration        = "0s"
+      aggregations {
+        alignment_period   = "300s"
+        per_series_aligner = "ALIGN_RATE"
+      }
+    }
+  }
+
+  notification_channels = google_monitoring_notification_channel.email[*].id
+}

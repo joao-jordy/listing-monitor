@@ -28,7 +28,7 @@ Alert latency locally: about 20 to 300 ms, one instance. Say: shows the mechanis
 - SLO: p95 post-to-alert under 60 s (assumed target).
 
 ## Architecture in 20 seconds
-Hexagonal (ports and adapters), Java 25 virtual threads. CQRS: Postgres write side + transactional outbox, Pub/Sub, Lucene read model, Firestore saved searches. Eventual consistency, idempotent projections. AWS equivalent: RDS, SNS/SQS, OpenSearch, DynamoDB.
+Hexagonal (ports and adapters), Java 25 virtual threads. CQRS: Postgres write side + transactional outbox, Pub/Sub, Lucene read model, Firestore saved searches. Eventual consistency, idempotent projections. Alerts go through a durable queue to an idempotent, retrying dispatcher and a gateway stub. AWS equivalent: RDS, SNS/SQS, OpenSearch, DynamoDB.
 
 ## Pushback answers
 - **Why not a read replica?** Scales the same relational shape; cannot do BM25, term expansion, or fan-out of one listing to many standing queries.
@@ -37,14 +37,14 @@ Hexagonal (ports and adapters), Java 25 virtual threads. CQRS: Postgres write si
 - **Single instance?** Yes. Next: Lucene Monitor or a sharded query index; CDC instead of the polling outbox.
 - **Where do agents help, where do humans decide?** Agents: scaffolding, adapters, tests, upgrades. Humans: specs, ranking changes, notification copy. CI gates (architecture rule, ranking gate) catch regressions.
 - **Why DDD?** Core is matching and relevance; the catalog is upstream. Invariants (one alert per search and listing, negation never matches) become the first TDD tests.
-- **Is the pipeline proven?** Yes for CI: green on GitHub (unit, SpotBugs, Terraform checks, compose integration + pytest UAT + image scan, Gitleaks, workflow lint). It caught real issues (CVEs in jackson/guava/postgresql, racy counters). CodeQL wired but skipped until public or GHAS. The Cloud Run deploy workflow has not run.
+- **Is the pipeline proven?** Yes for CI: green on GitHub (unit, SpotBugs, Terraform checks, compose integration + pytest UAT + image scan, Gitleaks, workflow lint). It caught real issues (CVEs in jackson/guava/postgresql, racy counters). CodeQL runs (the repository is public). The Cloud Run deploy workflow has not run.
 
 ## Also say
-- 16 pytest acceptance tests cover the RAV4 use case end to end; CI runs them. They found a cold-start slowness (first eval after restart over 15 s), now warmed at startup.
+- Pytest acceptance tests (UAT) cover the RAV4 use case end to end; CI runs them. They found a cold-start slowness (first eval after restart over 15 s), now warmed at startup.
 - 4 Grafana dashboards (overview with SLO, CQRS pipeline, search and ranking, runtime).
 
 ## Be upfront about
-Synthetic data. Term-graph semantics, not embeddings. Claude and Gemini parsers are built (shared validation, daily budget, failover chain Claude then Gemini then rules), tested against fake APIs; Gemini also run live (agreed with the rules on the RAV4 query, but each call takes 4 to 35 s, so the LLM runs once per saved search in the background, never on the search path). Claude not run live yet. Enable with ANTHROPIC_API_KEY or GEMINI_API_KEY (PARSER=rules|claude|gemini|auto); default is the rule parser. Gemini model id gemini-3.8-flash verified live. No OpenTelemetry traces yet. Real notification channels not built. Shared `.claude/settings.json` not created.
+Synthetic data. Term-graph semantics, not embeddings. Claude and Gemini parsers are built (shared validation, daily budget, failover chain Gemini then Claude then rules by default; `GEMINI_PRIMARY=false` flips it), tested against fake APIs; Gemini also run live (agreed with the rules on the RAV4 query, but each call takes 4 to 35 s, so the LLM runs once per saved search in the background, never on the search path). Claude not run live yet and currently blanked in the compose container. Enable with ANTHROPIC_API_KEY or GEMINI_API_KEY (PARSER=rules|claude|gemini|auto); without a key the rule parser runs. Gemini model id gemini-3.8-flash verified live. No OpenTelemetry traces yet. The notification queue, retries and dedupe are built, but the gateway is a log stub: no real email or push. The `gcp` adapters talk to the floci emulator only. Cloud Run deploy never run.
 
 ## Questions to ask them (top 4)
 1. How do new listings reach us: stream or polling? 2. What volume? 3. Which outcome matters most: engagement, seller liquidity, loyalty? 4. What production data can the agent use?

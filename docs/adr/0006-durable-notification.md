@@ -1,0 +1,6 @@
+# ADR 0006: Durable notification queue between matching and delivery
+**Decision**: a matched alert is published to a durable queue (`AlertQueue` port; Pub/Sub topic `alert-notifications`, in-memory twin for tests). `NotificationDispatcher` consumes it and calls a `Gateway` port. SSE toasts stay on the fast path and do not wait for the queue.
+**Why**: delivery to a real channel is slow and fails independently of matching; a failing provider must not block matching or lose alerts on restart. This closes the gap between the code and the target design (`docs/diagrams/architecture-target.excalidraw`: alarm function, SQS, notification gateway).
+**Behavior**: delivery is at-least-once, so the dispatcher claims `queryId|listingId` before sending (a redelivery or a concurrent twin is acknowledged without a second send), retries the gateway with exponential backoff, releases the claim on failure and rethrows so the queue redelivers; after 5 attempts Pub/Sub dead-letters the message (`notifications.dead`).
+**Not now**: a durable idempotency store (the key set is in memory, one dispatcher instance), a real email or push provider and consent flow (T17), separate deployables for matching and delivery, SQS (Pub/Sub maps one to one).
+**See**: `specs/002-durable-notification-and-sync-alarm`.

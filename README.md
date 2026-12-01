@@ -1,8 +1,8 @@
 # Listing Monitor (case study prototype)
 
 Kijiji-style marketplace with saved searches and instant, explainable alerts. Hexagonal architecture, Java 25 virtual threads,
-Lucene BM25 + term-graph semantic ranking, in-memory caches, floci-gcp (Pub/Sub + Firestore), Prometheus + Grafana, spec-kit,
-GitHub Actions CI/CD.
+Lucene BM25 + term-graph semantic ranking, in-memory caches, CQRS with a transactional outbox (Postgres), floci-gcp (Pub/Sub + Firestore),
+a durable alert queue with a retrying, idempotent notification dispatcher, Prometheus alerts + Grafana, spec-kit, GitHub Actions CI/CD.
 
 ## Run
 
@@ -21,9 +21,13 @@ Demo script (5 minutes)
 5. **Ranking eval**: run all golden queries; F1 V1 0.73, V2 0.88, V3 0.92.
 6. Grafana: alert latency, alerts per minute, cache hit ratio, virtual-thread count.
 
-LLM parser (optional; put keys in a git-ignored `.env`, see `.env.example`): `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`, `PARSER=rules|claude|gemini|auto`, `CLAUDE_MODEL`, `GEMINI_MODEL`, `PARSER_DAILY_BUDGET`. With both keys, Claude is primary, Gemini is automatic failover, rules are the last resort. Without a key the rule parser runs.
+LLM parser (optional; put keys in a git-ignored `.env`, see `.env.example`): `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`, `PARSER=rules|claude|gemini|auto`, `CLAUDE_MODEL`, `GEMINI_MODEL`, `PARSER_DAILY_BUDGET`. With both keys, Gemini is primary (`GEMINI_PRIMARY=true`, the default), Claude is the failover and rules are the last resort; `GEMINI_PRIMARY=false` flips the order. Without a key the rule parser runs. Compose currently blanks `ANTHROPIC_API_KEY` inside the container, so Claude is off until that line in `docker-compose.yml` is restored.
 
-Adapters: `STREAM_ADAPTER` and `STORE_ADAPTER` = `gcp` (floci Pub/Sub, Firestore; default in compose) or `memory`.
+Adapters (compose defaults in bold): `STREAM_ADAPTER`, `STORE_ADAPTER`, `QUEUE_ADAPTER` = **`gcp`** (floci Pub/Sub, Firestore) or `memory`; `CATALOG_ADAPTER` = **`sql`** (Postgres) or `memory`. The `gcp` adapters talk to the floci emulator only (`PUBSUB_EMULATOR_HOST`, plaintext, no credentials); using real GCP needs Application Default Credentials support first (task T27).
+
+Notifications: a match is pushed to the browser over SSE and published to the `alert-notifications` queue. `NotificationDispatcher` consumes it, retries the gateway call with backoff (`GATEWAY_MAX_ATTEMPTS`, default 3), sends once per (saved search, listing), and the queue dead-letters after 5 delivery attempts. The gateway is a log stub; `GATEWAY_FAIL_RATE` simulates outages. Real email and push are not built (T17).
+
+Alarms: `ops/alerts.yml` (Prometheus) fires on outbox backlog, projection lag p95 and dead-lettered notifications.
 
 ## Acceptance tests (pytest, RAV4 use case)
 ```bash
@@ -39,9 +43,10 @@ docker run --rm -v "$PWD":/src -v maven-cache:/root/.m2 -w /src maven:3-eclipse-
 ```
 
 ## Diagrams and infrastructure
-- `docs/diagrams/architecture.excalidraw`: hexagonal core + CQRS flow. `docs/diagrams/delivery.excalidraw`: CI/CD and GCP. Open them at https://excalidraw.com (File, Open) or with the VS Code Excalidraw extension.
+- `docs/diagrams/architecture.excalidraw`: hexagonal core + CQRS flow as built. `docs/diagrams/architecture-target.excalidraw`: the target design from the hand-drawn sketch (Lambda, alarm function, SQS, notification gateway, legacy app). `docs/diagrams/delivery.excalidraw`: CI/CD and GCP. Open them at https://excalidraw.com (File, Open) or with the VS Code Excalidraw extension.
 - `infra/terraform/`: GCP infrastructure as code (see its README).
 
 ## Map
-`CLAUDE.md` team context · `.specify/` constitution and spec-kit · `specs/001-listing-monitor` spec, plan, tasks · `.claude/skills` team skills ·
-`docs/adr` decisions · `.github/workflows` CI/CD · `ops/` Prometheus and Grafana.
+`CLAUDE.md` team context · `.specify/` constitution and spec-kit · `specs/001-listing-monitor` core spec, plan, tasks · `specs/002-durable-notification-and-sync-alarm` (built) ·
+`specs/003-search-ha-and-media-cdn` (design only) · `.claude/skills` team skills and `.claude/settings.json` shared permissions · `docs/ddd.md` domain model · `docs/adr` decisions ·
+`docs/interview-cheat-sheet.md` · `.github/workflows` CI/CD (require the `CI gate` check in branch protection) · `ops/` Prometheus rules and Grafana.

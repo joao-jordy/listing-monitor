@@ -4,7 +4,7 @@ Kijiji-style listing alert engine. Read `.specify/memory/constitution.md` first;
 
 ## Run
 - `docker compose up -d --build` then open http://localhost:8080 (app), :3000 (Grafana), :9090 (Prometheus). Adapters: floci Pub/Sub + Firestore.
-- `STREAM_ADAPTER=memory STORE_ADAPTER=memory docker compose up -d --build` for the in-process adapters.
+- `STREAM_ADAPTER=memory STORE_ADAPTER=memory QUEUE_ADAPTER=memory CATALOG_ADAPTER=memory docker compose up -d --build` for the in-process adapters.
 - Tests in Java 25 without a local JDK: `docker run --rm -v "$PWD":/src -v maven-cache:/root/.m2 -w /src maven:3-eclipse-temurin-25 mvn -B verify`
 - `make verify` = unit tests + hardened stack + container integration tests (same as CI). `./scripts/smoke.sh` is the quick end-to-end check.
 
@@ -13,7 +13,8 @@ Read `docs/ddd.md` before naming things or adding a feature: subdomains, ubiquit
 
 ## Layout
 CQRS: writes go to Postgres (`SqlCatalog`, transactional outbox), events flow through Pub/Sub, the Lucene index and alerts are eventually consistent projections.
-`domain/` pure model and ranking · `port/` interfaces · `app/` use cases · `adapter/*` Lucene, memory, gcp, http, parse, sim, obs · `Main` wiring only.
+`domain/` pure model and ranking · `port/` interfaces · `app/` use cases (incl. `NotificationDispatcher`) · `adapter/*` lucene, memory, gcp, sql, http, parse, notify, sim, obs · `Main` wiring only.
+Alert path: `MatchService` → `Notifier` (SSE) and `AlertQueue` (Pub/Sub) → `NotificationDispatcher` (retry, idempotent) → `Gateway` (log stub). Alarms: `ops/alerts.yml`.
 
 Diagrams: `docs/diagrams/*.excalidraw`. Infrastructure as code: `infra/terraform` (GCP: Cloud Run, Cloud SQL, Pub/Sub, Firestore, Secret Manager, WIF); run `terraform fmt` and `validate` before committing.
 

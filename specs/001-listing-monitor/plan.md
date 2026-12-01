@@ -8,8 +8,9 @@
  HTTP + SSE (JDK)  ──▶  SearchService / SavedQueryService  ──▶ LuceneListingIndex   (ListingIndex)
  Feed simulator    ──▶  MatchService (virtual-thread        ──▶ Firestore / Memory   (SavedQueries)
  Pub/Sub subscriber     fan-out per saved query)            ──▶ Pub/Sub / Memory     (ListingStream)
-                        EvalService (golden + compare)      ──▶ SSE + log notifier   (Notifier)
-                        domain: Ranking, TermGraph, Text    ──▶ Rule / Claude parser (QueryParser)
+                        EvalService (golden + compare)      ──▶ SSE notifier         (Notifier)
+                                                            ──▶ Pub/Sub / Memory     (AlertQueue) ─▶ NotificationDispatcher ─▶ Gateway
+                        domain: Ranking, TermGraph, Text    ──▶ Rule / Claude / Gemini parser (QueryParser)
                                                             ──▶ Micrometer           (Telemetry)
 ```
 

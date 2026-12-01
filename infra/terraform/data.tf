@@ -80,6 +80,39 @@ resource "google_pubsub_subscription" "listing_monitor" {
   }
 }
 
+# ---- Alert queue: matching publishes, the notification dispatcher consumes (spec 002) -------
+resource "google_pubsub_topic" "alert_notifications" {
+  name       = "alert-notifications"
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_pubsub_topic" "alert_notifications_dead" {
+  name = "alert-notifications-dlq"
+}
+
+resource "google_pubsub_subscription" "alert_dispatcher" {
+  name                 = "alert-dispatcher"
+  topic                = google_pubsub_topic.alert_notifications.id
+  ack_deadline_seconds = 10
+
+  retry_policy {
+    minimum_backoff = "1s"
+    maximum_backoff = "60s"
+  }
+
+  dead_letter_policy {
+    dead_letter_topic     = google_pubsub_topic.alert_notifications_dead.id
+    max_delivery_attempts = 5
+  }
+}
+
+# The app counts dead letters (notifications.dead) by reading this subscription.
+resource "google_pubsub_subscription" "alert_dlq_monitor" {
+  name                 = "alert-dlq-monitor"
+  topic                = google_pubsub_topic.alert_notifications_dead.id
+  ack_deadline_seconds = 10
+}
+
 # ---- Read side: Firestore (saved searches) ---------------------------------------------------
 resource "google_firestore_database" "main" {
   name                    = "(default)"

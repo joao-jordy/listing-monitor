@@ -29,7 +29,10 @@ Phase 3, platform
 - [x] T24 Grafana dashboards: overview, pipeline, search and ranking, runtime (ops/grafana/gen_dashboards.py)
 - [ ] T15d Compare parsers on the golden queries (accuracy, latency, cost); needs Claude key in .env
 - [ ] T15b LLM judge for borderline scores
-- [x] T22 Static analysis: SpotBugs+FindSecBugs (CI), Gitleaks (CI + pre-commit), CodeQL (gated until GHAS or public)
+- [x] T22 Static analysis: SpotBugs+FindSecBugs (CI), Gitleaks (CI + pre-commit), CodeQL (runs: the repository is public)
 - [ ] T16 OpenTelemetry traces across ingest, match, notify
 - [ ] T17 Real channels (push, email) with consent flow
 - [ ] T18 Online experiment harness: holdout assignment and click feedback loop
+- [x] T25 Gemini is the default primary parser (GEMINI_PRIMARY flag), chain Gemini > Claude > rules
+- [x] T26 Durable alert queue, dispatcher with retry and dedupe, sync alarms (specs/002)
+- [ ] T27 Real GCP clients: use Application Default Credentials when no emulator host is set (Pub/Sub, Firestore); today the `gcp` adapters work against floci only

@@ -74,7 +74,7 @@ The prototype is a modular monolith organised by hexagonal layers. Mapping, and 
 | Search Intent | `domain.Model.Criteria`, `adapter.parse.RuleQueryParser`, `app.SavedQueryService.parse` | `intent` |
 | Relevance | `domain.Ranking`, `domain.TermGraph`, `domain.Text`, `adapter.lucene`, `app.SearchService` | `relevance` |
 | Saved Searches and Alerts | `app.SavedQueryService`, `app.MatchService`, `adapter.memory/gcp` repositories | `watch` |
-| Notification | `Notifier` port, SSE and log notifier in `adapter.http.WebServer` | `notify` |
+| Notification | `Notifier` port (SSE in `adapter.http.WebServer`), `AlertQueue` and `Gateway` ports, `app.NotificationDispatcher`, `adapter.notify.LogGateway`, queue adapters in `adapter.memory/gcp` | `notify` |
 | Measurement | `app.EvalService`, golden set, `adapter.obs` | `measure` |
 
 Each context keeps the hexagonal rule inside it (domain, ports, adapters). Cross-context calls go through the other context's
@@ -108,7 +108,7 @@ Catalog and projections
 Measurement
 - Given a user in the holdout Then no alert is delivered but the would-have-alerted event is logged for comparison.
 
-Implemented as tests today: parser, negation, golden-set gate, architecture rule. The rest are the next tasks (see `specs/001-listing-monitor/tasks.md`).
+Implemented as tests today: parser, negation, golden-set gate, architecture rule, and the dispatcher rules (idempotent per alert, retry then dead-letter, redelivery after failure, concurrent duplicates). Consent, throttling and the rest are the next tasks (see `specs/001-listing-monitor/tasks.md`).
 
 ## 6. Open domain questions for the team
 - Who owns the category attribute schema (autos, rentals) and how do we get changes?

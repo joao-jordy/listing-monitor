@@ -85,6 +85,10 @@ resource "google_cloud_run_v2_service" "app" {
         value = "gcp"
       }
       env {
+        name  = "QUEUE_ADAPTER"
+        value = "gcp"
+      }
+      env {
         name  = "CATALOG_ADAPTER"
         value = "sql"
       }
@@ -145,5 +149,6 @@ resource "google_cloud_run_v2_service" "app" {
     google_secret_manager_secret_version.db_password,
     google_firestore_database.main,
     google_pubsub_subscription.listing_monitor,
+    google_pubsub_subscription.alert_dispatcher,
   ]
 }
