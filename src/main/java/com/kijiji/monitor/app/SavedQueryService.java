@@ -64,10 +64,9 @@ public final class SavedQueryService {
         try {
             Criteria smart = smartCache.get(q.raw().trim().toLowerCase(), k -> smartParser.parse(q.raw()));
             if (smart.equals(q.criteria())) { telemetry.count("savedqueries.enriched", "result", "same"); return; }
-            // The user may have deleted the search while the model was thinking: never resurrect it.
-            if (repo.byUser(q.userId()).stream().noneMatch(x -> x.id().equals(q.id()))) return;
-            repo.save(new SavedQuery(q.id(), q.userId(), q.name(), q.raw(), smart, q.rankerId(), q.createdAt(), q.active()));
-            telemetry.count("savedqueries.enriched", "result", "upgraded");
+            // Atomic and conditional: if the user deleted the search while the model was thinking, nothing is written.
+            boolean updated = repo.updateCriteria(q.userId(), q.id(), smart);
+            telemetry.count("savedqueries.enriched", "result", updated ? "upgraded" : "gone");
         } catch (Exception e) {
             telemetry.count("savedqueries.enriched", "result", "error");
         }

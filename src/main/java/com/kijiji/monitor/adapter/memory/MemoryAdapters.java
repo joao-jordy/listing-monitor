@@ -24,6 +24,15 @@ public final class MemoryAdapters {
             return byId.values().stream().filter(q -> q.userId().equals(u))
                     .sorted(Comparator.comparing(SavedQuery::createdAt).reversed()).toList();
         }
+        @Override public boolean updateCriteria(String u, String id, Criteria c) {
+            boolean[] done = {false};
+            byId.computeIfPresent(id, (k, q) -> {
+                if (!q.userId().equals(u)) return q;
+                done[0] = true;
+                return new SavedQuery(q.id(), q.userId(), q.name(), q.raw(), c, q.rankerId(), q.createdAt(), q.active());
+            });
+            return done[0];
+        }
         @Override public List<SavedQuery> active() { return byId.values().stream().filter(SavedQuery::active).toList(); }
         @Override public boolean delete(String u, String id) {
             var q = byId.get(id);

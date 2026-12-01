@@ -69,12 +69,18 @@ public final class WebServer {
 
     private interface Handler { void handle(HttpExchange ex) throws Exception; }
 
-    /** Low-cardinality route label for metrics: ids and static files collapse into one bucket each. */
+    private static final java.util.Set<String> KNOWN_ROUTES = java.util.Set.of("/metrics", "/health", "/api/rankers", "/api/parse",
+            "/api/search", "/api/saved", "/api/alerts", "/api/listings", "/api/simulate", "/api/eval", "/api/compare", "/api/stream");
+    private static final java.util.Set<String> KNOWN_METHODS = java.util.Set.of("GET", "POST", "DELETE");
+
+    /** Metric label for a request. Bounded set: callers cannot create new label values by requesting random paths. */
     static String routeOf(String method, String path) {
         if (path.startsWith("/api/saved/")) return "/api/saved/{id}";
-        if (path.startsWith("/api/") || path.equals("/metrics") || path.equals("/health")) return path;
-        return "/static";
+        if (KNOWN_ROUTES.contains(path)) return path;
+        return path.startsWith("/api/") ? "/api/other" : "/static";
     }
+
+    static String methodOf(String method) { return KNOWN_METHODS.contains(method) ? method : "OTHER"; }
 
     private void safe(HttpExchange ex, Handler h) {
         long t0 = System.nanoTime();
@@ -90,7 +96,7 @@ public final class WebServer {
             // SSE streams are long-lived: tracked by the sse.streams.open gauge, not as request latency.
             if (!route.equals("/api/stream")) {
                 int code = ex.getResponseCode();
-                telemetry.time("http.server.requests", System.nanoTime() - t0, "route", route, "method", ex.getRequestMethod(),
+                telemetry.time("http.server.requests", System.nanoTime() - t0, "route", route, "method", methodOf(ex.getRequestMethod()),
                         "status", code <= 0 ? "none" : (code / 100) + "xx");
             }
             ex.close();

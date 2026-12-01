@@ -103,6 +103,20 @@ public final class GcpAdapters {
             } catch (Exception e) { throw new RuntimeException(e); }
         }
 
+        @Override public boolean updateCriteria(String u, String id, com.kijiji.monitor.domain.Model.Criteria c) {
+            try {
+                var ref = db.collection(COL).document(id);
+                return db.runTransaction(tx -> {
+                    var doc = tx.get(ref).get();
+                    if (!doc.exists() || !u.equals(doc.getString("userId"))) return false;
+                    SavedQuery q = JSON.readValue(doc.getString("json"), SavedQuery.class);
+                    var updated = new SavedQuery(q.id(), q.userId(), q.name(), q.raw(), c, q.rankerId(), q.createdAt(), q.active());
+                    tx.update(ref, "json", JSON.writeValueAsString(updated)); // fails if the doc vanished: never inserts
+                    return true;
+                }).get();
+            } catch (Exception e) { throw new RuntimeException(e); }
+        }
+
         private List<SavedQuery> read(com.google.cloud.firestore.Query q) {
             try {
                 return q.get().get().getDocuments().stream().map(d -> {

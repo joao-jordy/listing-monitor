@@ -24,6 +24,8 @@ public final class Ports {
         List<SavedQuery> byUser(String userId);
         List<SavedQuery> active();
         boolean delete(String userId, String id);
+        /** Replace the criteria of an EXISTING saved search atomically. False if it no longer exists (e.g. deleted meanwhile): never inserts. */
+        boolean updateCriteria(String userId, String id, Criteria criteria);
     }
 
     public interface Alerts {
