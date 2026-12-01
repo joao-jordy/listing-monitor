@@ -8,7 +8,7 @@ RUN mvn -q -B package
 
 # Runtime: distroless Java 25, nonroot (uid 65532), no shell, no package manager. Pinned by digest.
 # Alternative: Docker Hardened Images (dhi.io/eclipse-temurin:25) after 'docker login dhi.io'.
-FROM gcr.io/distroless/java25-debian13@sha256:4618e7a1a1f5177222985347e1ffd503076f6be5837b89c8fd02800bd8551bde
+FROM gcr.io/distroless/java25-debian13@sha256:2b69a4e2c905ec18cdf267f4b3821ac9feaf737dae588a190f918079b380e434
 WORKDIR /app
 COPY --from=build --chown=65532:65532 /src/target/listing-monitor-0.1.0.jar /app/app.jar
 EXPOSE 8080
