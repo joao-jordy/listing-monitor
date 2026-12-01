@@ -61,7 +61,7 @@ make uat          # pytest acceptance tests against the running stack (37 tests)
 make verify       # test + up + integration scripts: identical to CI
 make lint-ci      # lint GitHub workflows before pushing
 ```
-Debug locally: `docker compose logs -f app`, `curl localhost:8080/metrics`, `curl localhost:8080/health`.
+When something breaks, `docs/runbooks/` has a page per alert and failure mode. Debug locally: `docker compose logs -f app`, `curl localhost:8080/metrics`, `curl localhost:8080/health`.
 Run fully in process (no Pub/Sub, Firestore or Postgres): `STREAM_ADAPTER=memory STORE_ADAPTER=memory QUEUE_ADAPTER=memory CATALOG_ADAPTER=memory docker compose up -d --build`.
 
 ## How we work (the rules that bite)
