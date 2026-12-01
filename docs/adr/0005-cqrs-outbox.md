@@ -1,0 +1,5 @@
+# ADR 0005: CQRS with transactional outbox
+**Decision**: writes (publish/edit/remove listing) go to a relational store (Postgres locally; Cloud SQL or AlloyDB on GCP; RDS on AWS). The listing row and its event are written in one transaction (outbox). A relay publishes events to Pub/Sub (at-least-once). Read side = projections: Lucene index (search, matching), Firestore (saved searches), alerts. Eventual consistency is accepted.
+**Why**: different shapes and scale: catalog needs transactions and integrity; discovery needs fast text, filters and fan-out. A plain read replica scales reads but cannot serve BM25 or term expansion; a purpose-built read model can.
+**Consequences**: projections must be idempotent (index upsert by id, alert dedupe by saved search plus listing); lag is a first-class metric (`projection.lag`, `outbox.pending`); the read model can be rebuilt by replaying the catalog. On AWS the same shape is RDS (write) + outbox + SNS/SQS or Kinesis + OpenSearch/DynamoDB (read).
+**Not now**: event sourcing, separate deployables per side, CDC (Debezium/Datastream) instead of polling outbox (upgrade when volume needs it).

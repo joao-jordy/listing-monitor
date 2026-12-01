@@ -1,0 +1,67 @@
+services:
+  postgres:                      # CQRS write side: system of record for the listing catalog
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: app, POSTGRES_PASSWORD: app, POSTGRES_DB: catalog }
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d catalog"]
+      interval: 3s
+      retries: 20
+
+  floci:
+    image: floci/floci-gcp:latest
+    ports: ["4588:4588"]
+
+  app:
+    build: .
+    ports: ["8080:8080"]
+    environment:
+      PORT: 8080
+      SEED_LISTINGS: 1500
+      FEED_INTERVAL_SECONDS: 3
+      # Adapters: gcp = Pub/Sub + Firestore on floci (default), memory = in-process
+      STREAM_ADAPTER: ${STREAM_ADAPTER:-gcp}
+      STORE_ADAPTER: ${STORE_ADAPTER:-gcp}
+      CATALOG_ADAPTER: ${CATALOG_ADAPTER:-sql}
+      JDBC_URL: jdbc:postgresql://postgres:5432/catalog
+      GCP_PROJECT: demo-project
+      PUBSUB_EMULATOR_HOST: floci:4588
+      FIRESTORE_EMULATOR_HOST: floci:4588
+      PARSER: ${PARSER:-auto}               # rules | claude | gemini | auto
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    depends_on:
+      floci:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/usr/bin/java", "-cp", "/app/app.jar", "com.kijiji.monitor.Health"]
+      interval: 5s
+      retries: 20
+    # runtime hardening
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    pids_limit: 512
+
+  prometheus:
+    image: prom/prometheus:latest
+    volumes: ["./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["9090:9090"]
+    depends_on: [app]
+
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+    volumes:
+      - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["3000:3000"]
+    depends_on: [prometheus]

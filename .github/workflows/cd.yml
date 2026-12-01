@@ -1,0 +1,57 @@
+name: cd
+# Phase 2: not automatic yet. CI (ci.yml) is the gate from day one; enable the push trigger once staging exists.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write   # workload identity federation, no long-lived keys
+
+env:
+  REGION: northamerica-northeast2      # Toronto
+  SERVICE: listing-monitor
+  IMAGE: northamerica-northeast2-docker.pkg.dev/${{ vars.GCP_PROJECT }}/apps/listing-monitor
+
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    environment: staging
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - run: gcloud auth configure-docker northamerica-northeast2-docker.pkg.dev --quiet
+      - run: docker build -t $IMAGE:${{ github.sha }} . && docker push $IMAGE:${{ github.sha }}
+      - id: deploy
+        run: |
+          gcloud run deploy $SERVICE-staging --image $IMAGE:${{ github.sha }} --region $REGION \
+            --set-env-vars STREAM_ADAPTER=gcp,STORE_ADAPTER=gcp,GCP_PROJECT=${{ vars.GCP_PROJECT }} \
+            --min-instances 1 --cpu-boost --allow-unauthenticated
+          echo "url=$(gcloud run services describe $SERVICE-staging --region $REGION --format 'value(status.url)')" >> "$GITHUB_OUTPUT"
+      - name: Smoke test staging
+        run: ./scripts/smoke.sh ${{ steps.deploy.outputs.url }}
+
+  production:
+    needs: staging
+    runs-on: ubuntu-latest
+    environment: production        # required reviewers = manual approval gate
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Canary 10% of traffic on the new revision
+        run: |
+          gcloud run deploy $SERVICE --image $IMAGE:${{ github.sha }} --region $REGION --no-traffic \
+            --set-env-vars STREAM_ADAPTER=gcp,STORE_ADAPTER=gcp,GCP_PROJECT=${{ vars.GCP_PROJECT }} --tag canary
+          gcloud run services update-traffic $SERVICE --region $REGION --to-tags canary=10
+      - name: Watch p95 alert latency and error rate, then promote or roll back
+        run: ./scripts/canary-check.sh   # queries Cloud Monitoring; exits non-zero to trigger rollback
+      - run: gcloud run services update-traffic $SERVICE --region $REGION --to-latest

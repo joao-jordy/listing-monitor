@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Listing Monitor · Kijiji-style demo</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <div class="logo">listing<span>monitor</span><i class="d1"></i><i class="d2"></i><i class="d3"></i></div>
+    <form id="searchForm" class="search">
+      <input id="q" placeholder='Try: used Toyota RAV4 under $15,000 with under 120,000 km near Toronto' autocomplete="off">
+      <select id="ranker" title="Ranking version"></select>
+      <button>Search</button>
+    </form>
+    <select id="user" title="Demo user"><option>demo</option><option>alice</option><option>bob</option></select>
+    <button id="postBtn" class="ghost">Post ad</button>
+  </div>
+  <nav class="wrap">
+    <a data-tab="browse" class="on">Browse</a>
+    <a data-tab="saved">Saved searches &amp; alerts <b id="alertBadge" hidden>0</b></a>
+    <a data-tab="compare">Compare rankers</a>
+    <a data-tab="eval">Ranking eval</a>
+    <a href="/metrics" target="_blank">Metrics</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <section id="browse">
+    <div id="chips" class="chips"></div>
+    <div class="row"><span id="summary"></span><button id="saveBtn" hidden>★ Save this search &amp; alert me</button></div>
+    <div id="results" class="grid"></div>
+  </section>
+
+  <section id="saved" hidden>
+    <h2>My saved searches</h2><div id="savedList"></div>
+    <h2>Alerts <small>live via server-sent events</small></h2><div id="alertList"></div>
+  </section>
+
+  <section id="compare" hidden>
+    <h2>Before / after: same search, two rankers</h2>
+    <form id="cmpForm" class="row">
+      <input id="cmpQ" list="golden" placeholder="query" style="flex:1">
+      <datalist id="golden"></datalist>
+      <select id="cmpA"></select> → <select id="cmpB"></select>
+      <button>Compare</button>
+    </form>
+    <div id="cmpOut"></div>
+  </section>
+
+  <section id="eval" hidden>
+    <h2>Offline ranking evaluation <small>golden queries, ground truth from hidden structured attributes</small></h2>
+    <button id="evalBtn">Run evaluation</button>
+    <div id="evalOut"></div>
+  </section>
+</main>
+
+<dialog id="postDlg">
+  <form method="dialog" id="postForm">
+    <h3>Post an ad (goes through the listing stream, then alerts fire)</h3>
+    <select name="category"><option>AUTOS</option><option>RENTALS</option><option>BUY_SELL</option></select>
+    <input name="title" placeholder="Title" value="2016 Toyota RAV4 LE AWD" required>
+    <textarea name="description" placeholder="Description">Roomy crossover, perfect for families. 98,000 km. Safety certified.</textarea>
+    <div class="row"><input name="price" type="number" placeholder="Price" value="13900"><input name="km" type="number" placeholder="km" value="98000">
+    <select name="city"><option>Toronto</option><option>Mississauga</option><option>Ottawa</option><option>Montreal</option></select></div>
+    <div class="row"><button value="ok">Publish</button><button value="cancel" formnovalidate class="ghost">Cancel</button></div>
+  </form>
+</dialog>
+<div id="toasts"></div>
+<script src="app.js"></script>
+</body>
+</html>
