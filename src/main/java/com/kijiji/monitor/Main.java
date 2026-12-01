@@ -76,7 +76,15 @@ public final class Main {
 
         // Web adapter doubles as notifier (SSE); built first so MatchService can take it.
         var holder = new WebServer[1];
-        var notifier = (com.kijiji.monitor.port.Ports.Notifier) a -> holder[0].notifier().notify(a);
+        // Alert path: SSE toast stays on the fast path; the durable queue feeds the gateway dispatcher (retry + dedupe).
+        com.kijiji.monitor.port.Ports.AlertQueue alertQueue = "gcp".equals(env.get("QUEUE_ADAPTER"))
+                ? new com.kijiji.monitor.adapter.gcp.GcpAdapters.PubSubAlertQueue(project, env.get("PUBSUB_EMULATOR_HOST"), telemetry)
+                : new AlertQueueMem(vthreads, telemetry);
+        new NotificationDispatcher(alertQueue,
+                new com.kijiji.monitor.adapter.notify.LogGateway(Double.parseDouble(env.getOrDefault("GATEWAY_FAIL_RATE", "0"))),
+                telemetry, Integer.parseInt(env.getOrDefault("GATEWAY_MAX_ATTEMPTS", "3")),
+                Long.parseLong(env.getOrDefault("GATEWAY_BACKOFF_MS", "200")));
+        var notifier = (com.kijiji.monitor.port.Ports.Notifier) a -> { holder[0].notifier().notify(a); alertQueue.publish(a); };
         var match = new MatchService(index, queries, alerts, notifier, stream, catalog, graph, telemetry, vthreads);
         holder[0] = new WebServer(searchService, savedService, match, evalService, alerts, index, telemetry, sample);
         holder[0].start(port);

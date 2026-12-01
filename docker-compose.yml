@@ -29,6 +29,9 @@ services:
       GCP_PROJECT: demo-project
       PUBSUB_EMULATOR_HOST: floci:4588
       FIRESTORE_EMULATOR_HOST: floci:4588
+      QUEUE_ADAPTER: ${QUEUE_ADAPTER:-gcp}
+      GATEWAY_FAIL_RATE: ${GATEWAY_FAIL_RATE:-0}   # >0 simulates gateway outages (retry + dead-letter demo)
+      GATEWAY_MAX_ATTEMPTS: ${GATEWAY_MAX_ATTEMPTS:-3}
       PARSER: ${PARSER:-auto}               # rules | claude | gemini | auto
       GEMINI_PRIMARY: ${GEMINI_PRIMARY:-true}  # false = Claude primary, Gemini failover
       CLAUDE_MODEL: ${CLAUDE_MODEL:-}
@@ -54,7 +57,7 @@ services:
 
   prometheus:
     image: prom/prometheus:latest
-    volumes: ["./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    volumes: ["./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro", "./ops/alerts.yml:/etc/prometheus/alerts.yml:ro"]
     ports: ["127.0.0.1:9090:9090"]
     depends_on: [app]
 

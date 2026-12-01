@@ -36,6 +36,18 @@ public final class Ports {
 
     public interface Notifier { void notify(Alert a); }
 
+    /** Alert handler that may fail: a thrown exception means "not delivered, redeliver" (nack). */
+    public interface AlertHandler { void accept(Alert a) throws Exception; }
+
+    /** Durable hop between matching and delivery. At-least-once, so consumers must be idempotent. */
+    public interface AlertQueue {
+        void publish(Alert a);
+        void subscribe(AlertHandler handler);
+    }
+
+    /** Last mile to the user (email, push provider). Throw on failure so the queue retries, then dead-letters. */
+    public interface Gateway { void deliver(Alert a) throws Exception; }
+
     public interface QueryParser { Criteria parse(String text); }
 
     public interface ListingStream {

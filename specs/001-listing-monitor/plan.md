@@ -20,7 +20,9 @@
   Scale path: Lucene Monitor / sharded query index when saved queries exceed ~100k.
 - Semantic layer is a transparent concept-coverage score over the term graph (no embedding model). `EmbeddingPort` is the
   upgrade path.
-- floci-gcp emulates Pub/Sub and Firestore locally; production is Cloud Run + Pub/Sub + Firestore.
+- CQRS: writes go to Postgres (`SqlCatalog`, listing + transactional outbox in one txn); a relay publishes the outbox to Pub/Sub; the Lucene index is a projection (`projection.lag`, `outbox.pending`).
+- floci-gcp emulates Pub/Sub and Firestore locally; production is Cloud Run + Cloud SQL + Pub/Sub + Firestore.
+- Durable notification and sync alarms: see `specs/002-durable-notification-and-sync-alarm`.
 
 ## Test strategy
 Unit (parser, ranking), architecture test (core has no adapter imports), eval gate (golden set), compose smoke test in CI.

@@ -1,0 +1,17 @@
+groups:
+  - name: read-model-sync
+    rules:
+      - alert: OutboxBacklog
+        expr: outbox_pending > 100
+        for: 1m
+        labels: {severity: page}
+        annotations: {summary: "Outbox backlog: catalog writes are not reaching the event stream"}
+      - alert: ProjectionLagHigh
+        expr: histogram_quantile(0.95, sum by (le) (rate(projection_lag_seconds_bucket[5m]))) > 5
+        for: 2m
+        labels: {severity: page}
+        annotations: {summary: "Lucene index is behind the catalog (p95 projection lag > 5s)"}
+      - alert: NotificationDeadLetters
+        expr: increase(notifications_dead_total[5m]) > 0
+        labels: {severity: ticket}
+        annotations: {summary: "Notifications are dead-lettering: gateway failing after retries"}

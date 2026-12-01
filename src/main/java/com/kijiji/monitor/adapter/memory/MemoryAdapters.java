@@ -70,4 +70,24 @@ public final class MemoryAdapters {
         public CatalogDirect(ListingStream stream) { this.stream = stream; }
         @Override public void save(Listing l) { stream.publish(l); }
     }
+
+    /** In-process alert queue with the same contract as Pub/Sub: retry on handler failure, then dead-letter (counted). */
+    public static final class AlertQueueMem implements AlertQueue {
+        private static final int MAX_ATTEMPTS = 5;
+        private final List<AlertHandler> handlers = new CopyOnWriteArrayList<>();
+        private final ExecutorService exec;
+        private final Telemetry telemetry;
+        public AlertQueueMem(ExecutorService exec, Telemetry telemetry) { this.exec = exec; this.telemetry = telemetry; }
+        @Override public void publish(Alert a) {
+            telemetry.count("notifications.published");
+            handlers.forEach(h -> exec.submit(() -> {
+                for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+                    try { h.accept(a); return; }
+                    catch (Exception e) { try { Thread.sleep(50L * attempt); } catch (InterruptedException ie) { return; } }
+                }
+                telemetry.count("notifications.dead");
+            }));
+        }
+        @Override public void subscribe(AlertHandler h) { handlers.add(h); }
+    }
 }
