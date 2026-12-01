@@ -30,6 +30,10 @@ Adapters: `STREAM_ADAPTER` and `STORE_ADAPTER` = `gcp` (floci Pub/Sub, Firestore
 docker run --rm -v "$PWD":/src -v maven-cache:/root/.m2 -w /src maven:3-eclipse-temurin-25 mvn -B verify
 ```
 
+## Diagrams and infrastructure
+- `docs/diagrams/architecture.excalidraw`: hexagonal core + CQRS flow. `docs/diagrams/delivery.excalidraw`: CI/CD and GCP. Open them at https://excalidraw.com (File, Open) or with the VS Code Excalidraw extension.
+- `infra/terraform/`: GCP infrastructure as code (see its README).
+
 ## Map
 `CLAUDE.md` team context · `.specify/` constitution and spec-kit · `specs/001-listing-monitor` spec, plan, tasks · `.claude/skills` team skills ·
 `docs/adr` decisions · `.github/workflows` CI/CD · `ops/` Prometheus and Grafana.

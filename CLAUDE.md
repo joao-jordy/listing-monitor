@@ -15,6 +15,8 @@ Read `docs/ddd.md` before naming things or adding a feature: subdomains, ubiquit
 CQRS: writes go to Postgres (`SqlCatalog`, transactional outbox), events flow through Pub/Sub, the Lucene index and alerts are eventually consistent projections.
 `domain/` pure model and ranking · `port/` interfaces · `app/` use cases · `adapter/*` Lucene, memory, gcp, http, parse, sim, obs · `Main` wiring only.
 
+Diagrams: `docs/diagrams/*.excalidraw`. Infrastructure as code: `infra/terraform` (GCP: Cloud Run, Cloud SQL, Pub/Sub, Firestore, Secret Manager, WIF); run `terraform fmt` and `validate` before committing.
+
 ## Rules agents must follow
 - Hexagonal: never import `adapter.*`, Lucene, Jackson, Micrometer or GCP types from `domain`, `port`, `app`.
 - Spec first: new behavior needs `specs/<NNN>-*/spec.md` and `tasks.md`. Use `/speckit-specify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-implement`.
