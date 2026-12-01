@@ -15,5 +15,5 @@ public final class LogGateway implements Gateway {
     }
 
     /** User-controlled text must not forge log lines: drop CR/LF and other control characters. */
-    static String clean(String s) { return s == null ? "" : s.replaceAll("\\p{Cntrl}", "?"); }
+    public static String clean(String s) { return s == null ? "" : s.replaceAll("\\p{Cntrl}", "?"); }
 }
