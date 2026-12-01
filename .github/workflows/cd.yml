@@ -8,50 +8,61 @@ permissions:
   id-token: write   # workload identity federation, no long-lived keys
 
 env:
+  GCP_PROJECT: ${{ vars.GCP_PROJECT }}
   REGION: northamerica-northeast2      # Toronto
   SERVICE: listing-monitor
   IMAGE: northamerica-northeast2-docker.pkg.dev/${{ vars.GCP_PROJECT }}/apps/listing-monitor
 
+concurrency:
+  group: deploy
+  cancel-in-progress: false   # never cancel a deployment midway
+
 jobs:
   staging:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment: staging
     outputs:
       url: ${{ steps.deploy.outputs.url }}
     steps:
       - uses: actions/checkout@v4
-      - uses: google-github-actions/auth@v2
+        with: { persist-credentials: false }
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOY_SA }}
-      - uses: google-github-actions/setup-gcloud@v2
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
       - run: gcloud auth configure-docker northamerica-northeast2-docker.pkg.dev --quiet
-      - run: docker build -t $IMAGE:${{ github.sha }} . && docker push $IMAGE:${{ github.sha }}
+      - run: docker build -t "$IMAGE:$GITHUB_SHA" . && docker push "$IMAGE:$GITHUB_SHA"
       - id: deploy
         run: |
-          gcloud run deploy $SERVICE-staging --image $IMAGE:${{ github.sha }} --region $REGION \
-            --set-env-vars STREAM_ADAPTER=gcp,STORE_ADAPTER=gcp,GCP_PROJECT=${{ vars.GCP_PROJECT }} \
+          gcloud run deploy "$SERVICE-staging" --image "$IMAGE:$GITHUB_SHA" --region "$REGION" \
+            --set-env-vars "STREAM_ADAPTER=gcp,STORE_ADAPTER=gcp,GCP_PROJECT=$GCP_PROJECT" \
             --min-instances 1 --cpu-boost --allow-unauthenticated
-          echo "url=$(gcloud run services describe $SERVICE-staging --region $REGION --format 'value(status.url)')" >> "$GITHUB_OUTPUT"
+          echo "url=$(gcloud run services describe "$SERVICE-staging" --region "$REGION" --format 'value(status.url)')" >> "$GITHUB_OUTPUT"
       - name: Smoke test staging
-        run: ./scripts/smoke.sh ${{ steps.deploy.outputs.url }}
+        env:
+          STAGING_URL: ${{ steps.deploy.outputs.url }}
+        run: ./scripts/smoke.sh "$STAGING_URL"
 
   production:
     needs: staging
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment: production        # required reviewers = manual approval gate
     steps:
       - uses: actions/checkout@v4
-      - uses: google-github-actions/auth@v2
+        with: { persist-credentials: false }
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOY_SA }}
-      - uses: google-github-actions/setup-gcloud@v2
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
       - name: Canary 10% of traffic on the new revision
         run: |
-          gcloud run deploy $SERVICE --image $IMAGE:${{ github.sha }} --region $REGION --no-traffic \
-            --set-env-vars STREAM_ADAPTER=gcp,STORE_ADAPTER=gcp,GCP_PROJECT=${{ vars.GCP_PROJECT }} --tag canary
-          gcloud run services update-traffic $SERVICE --region $REGION --to-tags canary=10
+          gcloud run deploy "$SERVICE" --image "$IMAGE:$GITHUB_SHA" --region "$REGION" --no-traffic \
+            --set-env-vars "STREAM_ADAPTER=gcp,STORE_ADAPTER=gcp,GCP_PROJECT=$GCP_PROJECT" --tag canary
+          gcloud run services update-traffic "$SERVICE" --region "$REGION" --to-tags canary=10
       - name: Watch p95 alert latency and error rate, then promote or roll back
         run: ./scripts/canary-check.sh   # queries Cloud Monitoring; exits non-zero to trigger rollback
-      - run: gcloud run services update-traffic $SERVICE --region $REGION --to-latest
+      - run: gcloud run services update-traffic "$SERVICE" --region "$REGION" --to-latest

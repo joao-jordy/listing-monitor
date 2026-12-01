@@ -9,10 +9,14 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   workload_identity_pool_provider_id = "github"
 
   attribute_mapping = {
-    "google.subject"       = "assertion.sub"
-    "attribute.repository" = "assertion.repository"
+    "google.subject"        = "assertion.sub"
+    "attribute.repository"  = "assertion.repository"
+    "attribute.ref"         = "assertion.ref"
+    "attribute.environment" = "assertion.environment"
   }
-  attribute_condition = "assertion.repository == \"${var.github_repository}\""
+  # Only this repository, only the main branch, only the GitHub environment that matches this deployment.
+  # The environment's required reviewers therefore gate production credentials.
+  attribute_condition = "assertion.repository == \"${var.github_repository}\" && assertion.ref == \"refs/heads/main\" && assertion.environment == \"${var.environment}\""
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
@@ -30,10 +34,18 @@ resource "google_service_account_iam_member" "deploy_wif" {
   member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repository}"
 }
 
-resource "google_project_iam_member" "deploy_roles" {
-  for_each = toset(["roles/run.developer", "roles/artifactregistry.writer"])
-  project  = var.project_id
-  role     = each.value
+# Resource-level grants, not project-wide: push images to one repository, deploy one service.
+resource "google_artifact_registry_repository_iam_member" "deploy_push" {
+  repository = google_artifact_registry_repository.apps.name
+  location   = var.region
+  role       = "roles/artifactregistry.writer"
+  member     = "serviceAccount:${google_service_account.deploy.email}"
+}
+
+resource "google_cloud_run_v2_service_iam_member" "deploy_service" {
+  name     = google_cloud_run_v2_service.app.name
+  location = var.region
+  role     = "roles/run.developer"
   member   = "serviceAccount:${google_service_account.deploy.email}"
 }
 

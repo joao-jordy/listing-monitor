@@ -25,3 +25,8 @@ Notes
 - One Cloud Run instance on purpose: the Lucene index is in memory. See docs/adr/0005 for the scale-out path.
 - LLM keys: set `enable_llm_parser = true`, then add secret versions by hand (`gcloud secrets versions add`). Values never enter Terraform state.
 - Before first use create a GCS bucket for remote state and enable the `backend "gcs"` block in `versions.tf`.
+
+Security notes
+- GitHub trust: the workload identity provider only accepts this repository, the `main` branch and the GitHub environment matching the deployment (`staging` or `production`), so environment reviewers gate production credentials. Also pin the numeric repository id if the repo could be renamed or recreated.
+- IAM: the deployer has resource-level grants (one Artifact Registry repo, one Cloud Run service) plus `serviceAccountUser` on the runtime account only.
+- Database: private IP only, TLS required (`ssl_mode = ENCRYPTED_ONLY`, `sslmode=require`). The generated DB password is stored in Terraform state: enable the encrypted GCS backend before the first apply and restrict access to it. Next step: Cloud SQL IAM authentication, which removes the password.

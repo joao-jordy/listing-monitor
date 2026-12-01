@@ -1,0 +1,5 @@
+# Changes to delivery, infrastructure and the rules agents follow need an owner review.
+/.github/ @joao-jordy
+/infra/ @joao-jordy
+/.specify/memory/constitution.md @joao-jordy
+/CLAUDE.md @joao-jordy

@@ -94,7 +94,7 @@ resource "google_cloud_run_v2_service" "app" {
       }
       env {
         name  = "JDBC_URL"
-        value = "jdbc:postgresql://${google_sql_database_instance.catalog.private_ip_address}:5432/catalog"
+        value = "jdbc:postgresql://${google_sql_database_instance.catalog.private_ip_address}:5432/catalog?sslmode=require"
       }
       env {
         name  = "JDBC_USER"

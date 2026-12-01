@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions   # keeps SHA-pinned actions current
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: maven
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: terraform
+    directory: /infra/terraform
+    schedule: { interval: weekly }
