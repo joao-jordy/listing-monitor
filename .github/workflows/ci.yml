@@ -61,7 +61,7 @@ jobs:
         run: docker compose up -d --build --wait --wait-timeout 240
       - name: Integration tests
         run: ./scripts/integration.sh
-      - name: UAT (pytest): RAV4 main use case
+      - name: "UAT (pytest), RAV4 main use case"
         run: |
           python3 -m pip install --quiet -r uat/requirements.txt
           python3 -m pytest uat
