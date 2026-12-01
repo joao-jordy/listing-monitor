@@ -15,6 +15,7 @@ services:
 
   app:
     build: .
+    image: listing-monitor:local   # explicit name so CI can scan exactly this image
     ports: ["127.0.0.1:8080:8080"]
     environment:
       PORT: 8080
