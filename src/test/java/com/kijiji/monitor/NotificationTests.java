@@ -96,4 +96,8 @@ class NotificationTests {
         }
         assertEquals(1, t.of("notifications.dead"));
     }
+
+    @Test void logGatewayStripsControlCharacters() {
+        assertEquals("a?b?c", com.kijiji.monitor.adapter.notify.LogGateway.clean("a\nb\rc"));
+    }
 }

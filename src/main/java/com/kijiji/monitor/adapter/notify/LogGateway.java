@@ -11,6 +11,9 @@ public final class LogGateway implements Gateway {
 
     @Override public void deliver(Alert a) {
         if (failRate > 0 && Math.random() < failRate) throw new IllegalStateException("gateway unavailable (simulated)");
-        System.out.println("notify user=" + a.userId() + " query='" + a.queryName() + "' listing=" + a.listing().id());
+        System.out.println("notify user=" + clean(a.userId()) + " query='" + clean(a.queryName()) + "' listing=" + clean(a.listing().id()));
     }
+
+    /** User-controlled text must not forge log lines: drop CR/LF and other control characters. */
+    static String clean(String s) { return s == null ? "" : s.replaceAll("\\p{Cntrl}", "?"); }
 }
