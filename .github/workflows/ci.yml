@@ -35,7 +35,7 @@ jobs:
           grep -ho '^\(V[123] \|avg \).*' target/surefire-reports/TEST-*.xml | sed -E 's/ {2,}/ /g' >> "$GITHUB_STEP_SUMMARY" || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"
       - name: Upload test reports
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with: { name: test-reports, path: target/surefire-reports, retention-days: 14 }
 
@@ -53,7 +53,7 @@ jobs:
       - name: Run SpotBugs with FindSecBugs
         run: mvn -B -DskipTests compile spotbugs:check
       - name: Upload SpotBugs report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: failure()
         with: { name: spotbugs-report, path: target/spotbugsXml.xml, retention-days: 14 }
 
@@ -81,7 +81,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with: { image-ref: listing-monitor:local, severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true }
       - name: Upload UAT report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with: { name: uat-report, path: uat-report.xml, retention-days: 14, if-no-files-found: ignore }
       - name: Show container logs on failure
