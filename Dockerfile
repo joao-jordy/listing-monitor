@@ -1,5 +1,5 @@
 # Build stage: full toolchain, never shipped. Pinned by digest for reproducible builds.
-FROM maven@sha256:a137daeb54bf7f7af6f4849f13485d5760be6246b4a2af064432c38deac3d27e AS build
+FROM maven@sha256:d83a21e811015316979636601b39ad091a98b3dd544268e4ebb3521401daa6b4 AS build
 WORKDIR /src
 COPY pom.xml .
 RUN mvn -q -B dependency:go-offline
